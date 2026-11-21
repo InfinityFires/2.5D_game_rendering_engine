@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="Trinity2/Trinity2.vcxproj" />
+  <Project Path="Trinity2/Trinity2.vcxproj" Id="804ab1e2-5135-4a77-b2d3-d56d615b9456" />
 </Solution>

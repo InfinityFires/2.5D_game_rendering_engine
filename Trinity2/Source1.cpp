@@ -1,11 +1,9 @@
 #include <iostream>
-//NOTE: IMPLEMENT FREETYPE FONTS.
 #define _USE_MATH_DEFINES
 #include <glad.h>
 #include <glfw3.h>
 #include <conio.h> 
 #include <cstdlib> 
-#include <iostream> 
 #include <math.h>
 #include <cmath>
 #include <stdio.h>
@@ -28,6 +26,8 @@ void mouse_callback(GLFWwindow* window, double xpos, double ypos);
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
+unsigned int loadTexture(const char* path);
+void processInput(GLFWwindow* window);
 const char* vertexShaderSource = "#version 330 core\n"
 "layout(location = 0) in vec2 vertex; \n"
 "out vec2 TexCoords;\n"
@@ -46,8 +46,8 @@ const char* fragmentShaderSource = "#version 330 core\n"
 "{\n"
 "	FragColor=vec4(texture(texture1, TexCoords), 1.0);\n"
 "}\0";
-unsigned int shaderProgram,viewLoc,modelLoc;
-float scr_width = 800, scr_height = 600,characterX,characterY,viewDistance;
+unsigned int shaderProgram,viewLoc,modelLoc,projectionLoc;
+float scr_width = 800, scr_height = 600,characterX=0,characterY=0,viewDistance=5,currentFrame=0,lastFrame=0,deltaTime=0;
 GLenum const fmtDiffuse[] = { GL_RED, GL_RG, GL_SRGB, GL_SRGB_ALPHA };
 GLenum const fmtSpecular[] = { GL_RED, GL_RG, GL_RGB, GL_RGBA};
 mat4 projection,view;
@@ -74,6 +74,8 @@ public:
 	void renderObject()
 	{
 		glBindTexture(GL_TEXTURE_2D, texture);
+		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
+		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
 };
 class room
@@ -81,6 +83,29 @@ class room
 public:
 	float height, width;
 	vector<object2D> objects;
+	room(float height, float width)
+	{
+		this->height = height;
+		this->width = width;
+	}
+
+	room(float height, float width, vector<object2D> objects)
+	{
+		this->height = height;
+		this->width = width;
+		this->objects = objects;
+	}
+	void addObject(object2D obj)
+	{
+		objects.push_back(obj);
+	}
+	void renderRoom()
+	{
+		for (int i = 0; i < objects.size(); i++)
+		{
+			objects[i].renderObject();
+		}
+	}
 };
 int main()
 {
@@ -133,15 +158,43 @@ int main()
 
 	viewLoc = glGetUniformLocation(shaderProgram, "view");
 	modelLoc = glGetUniformLocation(shaderProgram, "model");
+	projectionLoc = glGetUniformLocation(shaderProgram, "projection");
 
 	projection= glm::ortho(0.0f, scr_height, 0.0f, scr_width);
-	glUniform
+	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
+
 	view = mat4(1);
 	view = glm::translate(view, vec3(characterX, characterY, viewDistance));
-	while (true)
-	{
 
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glEnable(GL_DEPTH_TEST);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_MULTISAMPLE);
+
+	room room1(100, 100);
+	room1.addObject(object2D(1, 1, 3, 3, 0.1, "InfinityFires.png"));
+
+	while(!glfwWindowShouldClose(window))
+	{
+		currentFrame = static_cast<float>(glfwGetTime());
+		deltaTime = currentFrame - lastFrame;
+		lastFrame = currentFrame;
+		processInput(window);
+
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+		glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
+		room1.renderRoom();
+
+		glfwSwapBuffers(window);
+		glfwPollEvents();
 	}
+	glDeleteVertexArrays(1, &VAO);
+	glDeleteBuffers(1, &VBO);
+	glDeleteProgram(shaderProgram);
+	glfwTerminate();
 	return 0;
 }
 unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShaderS)
@@ -184,6 +237,22 @@ void processInput(GLFWwindow* window)
 	{
 		glfwSetWindowShouldClose(window, true);
 	}
+	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+	{
+		characterY += 1 * deltaTime;
+	}
+	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+	{
+		characterY -= 1 * deltaTime;
+	}
+	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+	{
+		characterX -= 1 * deltaTime;
+	}
+	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+	{
+		characterX += 1 * deltaTime;
+	}
 }
 void framebuffer_size_callback(GLFWwindow* window, int width, int height)
 {
@@ -197,6 +266,7 @@ void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 }
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 {
+	viewDistance += (float)yoffset;
 }
 unsigned int loadTexture(const char* path)
 {

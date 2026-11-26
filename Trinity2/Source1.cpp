@@ -29,13 +29,14 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
 unsigned int loadTexture(const char* path);
 void processInput(GLFWwindow* window);
 const char* vertexShaderSource = "#version 330 core\n"
-"layout(location = 0) in vec2 vertex; \n"
+"layout(location = 0) in vec3 vertex; \n"
 "out vec2 TexCoords;\n"
 "uniform mat4 view;\n"
 "uniform mat4 model;\n"
+"uniform mat4 projection;\n"
 "void main()\n"
 "{\n"
-"gl_Position = view * vec4(vertex.xyz, 1.0);\n"
+"gl_Position = projection * view * model*vec4(vertex.xyz, 1.0);\n"
 "TexCoords = vertex.xy;\n"
 "}\n";
 const char* fragmentShaderSource = "#version 330 core\n"
@@ -44,10 +45,10 @@ const char* fragmentShaderSource = "#version 330 core\n"
 "out vec4 FragColor;\n"
 "void main()\n"
 "{\n"
-"	FragColor=vec4(texture(texture1, TexCoords), 1.0);\n"
+"	FragColor=texture(texture1, TexCoords);\n"
 "}\0";
 unsigned int shaderProgram,viewLoc,modelLoc,projectionLoc;
-float scr_width = 800, scr_height = 600,characterX=0,characterY=0,viewDistance=5,currentFrame=0,lastFrame=0,deltaTime=0;
+float scr_width = 800, scr_height = 600,characterX=0,characterY=0,viewDistance=-1,currentFrame=0,lastFrame=0,deltaTime=0;
 GLenum const fmtDiffuse[] = { GL_RED, GL_RG, GL_SRGB, GL_SRGB_ALPHA };
 GLenum const fmtSpecular[] = { GL_RED, GL_RG, GL_RGB, GL_RGBA};
 mat4 projection,view;
@@ -68,20 +69,22 @@ public:
 		this->texturePath = texturePath;
 		this->texture = loadTexture(texturePath.c_str());
 		model = mat4(1.0);
+		model = scale(model, vec3(width, height, 1.0));
 		model = translate(model, glm::vec3(x,y,depth));
-		model = scale(model, vec3(width,height,1.0));
 	}
 	void renderObject()
 	{
 		glBindTexture(GL_TEXTURE_2D, texture);
 		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 		glDrawArrays(GL_TRIANGLES, 0, 6);
+		cout << "rendered" << endl;
 	}
 };
 class room
 {
 public:
 	float height, width;
+	static room* currentRoom;
 	vector<object2D> objects;
 	room(float height, float width)
 	{
@@ -107,6 +110,7 @@ public:
 		}
 	}
 };
+room* room::currentRoom = NULL;
 int main()
 {
 	glfwInit();
@@ -136,14 +140,15 @@ int main()
 		return -1;
 	}
 	shaderProgram = createShaderPrg(vertexShaderSource, fragmentShaderSource);
+	glUseProgram(shaderProgram);
 	float vertices[] =
 	{
-		1.0,1.0,
-		0.0,0.0,
-		1.0,0.0,
-		0.0,1.0,
-		1.0,1.0,
-		0.0,0.0
+		1.0,1.0,1.0,
+		0.0,0.0,1.0,
+		1.0,0.0,1.0,
+		0.0,1.0,1.0,
+		1.0,1.0,1.0,
+		0.0,0.0,1.0
 	};
 
 	unsigned int VBO, VAO;
@@ -160,11 +165,11 @@ int main()
 	modelLoc = glGetUniformLocation(shaderProgram, "model");
 	projectionLoc = glGetUniformLocation(shaderProgram, "projection");
 
-	projection= glm::ortho(0.0f, scr_height, 0.0f, scr_width);
+	projection= glm::ortho(0.0f, scr_height/100, 0.0f, scr_width/100, 0.1f, 100.0f);
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 
 	view = mat4(1);
-	view = glm::translate(view, vec3(characterX, characterY, viewDistance));
+	view = glm::translate(view, vec3(-characterX, -characterY, viewDistance));
 
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glEnable(GL_DEPTH_TEST);
@@ -173,21 +178,23 @@ int main()
 	glEnable(GL_MULTISAMPLE);
 
 	room room1(100, 100);
-	room1.addObject(object2D(1, 1, 3, 3, 0.1, "InfinityFires.png"));
+	room1.addObject(object2D(0, 0, 1, 1, 1, "assets\\InfinityFires.png"));
+	room::currentRoom = &room1;
 
 	while(!glfwWindowShouldClose(window))
 	{
+		system("cls");
 		currentFrame = static_cast<float>(glfwGetTime());
 		deltaTime = currentFrame - lastFrame;
 		lastFrame = currentFrame;
 		processInput(window);
 
-		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 		glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
 		room1.renderRoom();
-
+		cout << "character position" << characterX << "," << characterY << endl;
 		glfwSwapBuffers(window);
 		glfwPollEvents();
 	}
@@ -240,25 +247,42 @@ void processInput(GLFWwindow* window)
 	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
 	{
 		characterY += 1 * deltaTime;
+		if (characterY >= room::currentRoom->height)
+		{
+			characterY = room::currentRoom->height;
+		}
 	}
 	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
 	{
 		characterY -= 1 * deltaTime;
+		if (characterY <= 0)
+		{
+			characterY = 0;
+		}
 	}
 	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
 	{
 		characterX -= 1 * deltaTime;
+		if (characterX <= 0)
+		{
+			characterX = 0;
+		}
+		
 	}
 	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
 	{
 		characterX += 1 * deltaTime;
+		if (characterX >= room::currentRoom->width)
+		{
+			characterX = room::currentRoom->width;
+		}
 	}
 }
 void framebuffer_size_callback(GLFWwindow* window, int width, int height)
 {
 	scr_width = width;
 	scr_height = height;
-	projection = glm::ortho(0.0f, scr_height, 0.0f, scr_width);
+	projection = glm::ortho(0.0f, scr_height/100, 0.0f, scr_width/100, 0.1f, 100.0f);
 	glViewport(0, 0, width, height);
 }
 void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
@@ -266,7 +290,7 @@ void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 }
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 {
-	viewDistance += (float)yoffset;
+	viewDistance -= (float)yoffset;
 }
 unsigned int loadTexture(const char* path)
 {
@@ -286,4 +310,7 @@ unsigned int loadTexture(const char* path)
 		glGenerateMipmap(GL_TEXTURE_2D);
 	}
 	return textureLoc;
+}
+void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
+{
 }

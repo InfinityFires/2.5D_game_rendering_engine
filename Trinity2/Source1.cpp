@@ -22,12 +22,13 @@
 using namespace std;
 using namespace glm;
 unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShaderS);
+unsigned int getTexture(string texturePath);
 void mouse_callback(GLFWwindow* window, double xpos, double ypos);
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
 void processInput(GLFWwindow* window);
-void updateProjection(int width, int height);
+void updateProjection();		
 const char* vertexShaderSource = "#version 330 core\n"
 "layout(location = 0) in vec3 vertex; \n"
 "out vec2 TexCoords;\n"
@@ -48,7 +49,7 @@ const char* fragmentShaderSource = "#version 330 core\n"
 "	FragColor=texture(texture1, TexCoords);\n"
 "}\0";
 unsigned int shaderProgram,viewLoc,modelLoc,projectionLoc,textureLoc;
-float scr_width = 800, scr_height = 600,characterX=0,characterY=0,viewDistance=-3,currentFrame=0,lastFrame=0,deltaTime=0;
+float scr_width = 800, scr_height = 800,characterX=0,characterY=0,viewDistance=5,currentFrame=0,lastFrame=0,deltaTime=0;
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
@@ -67,34 +68,7 @@ public:
 		this->height = height;
 		this->depth = depth;
 		this->texturePath = texturePath;
-		unsigned int textureLoc;
-		glGenTextures(1, &textureLoc);
-		glBindTexture(GL_TEXTURE_2D, textureLoc);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-		int widthq, heightq, nrChannels;
-		unsigned char* data = stbi_load(texturePath.c_str(), &widthq, &heightq, &nrChannels, 0);
-		if (data)
-		{
-			if (nrChannels >= 1 && nrChannels <= 4)
-			{
-				glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-				glTexImage2D(GL_TEXTURE_2D, 0, internalFormats[nrChannels - 1], widthq, heightq, 0, fmtSpecular[nrChannels - 1], GL_UNSIGNED_BYTE, data);
-				glGenerateMipmap(GL_TEXTURE_2D);
-			}
-			else
-			{
-				std::cout << "Unsupported number of texture channels at location: " << texturePath << std::endl;
-			}
-			stbi_image_free(data);
-		}
-		else
-		{
-			std::cout << "Failed to load texture at location:" << texturePath << std::endl;
-		}
-		this->texture = textureLoc;
+		this->texture = getTexture(texturePath);
 		model = translate(mat4(1.0f), glm::vec3(x, y, depth));
 		model = scale(model, vec3(width, height, 1.0f));
 	}
@@ -103,9 +77,34 @@ public:
 		glBindTexture(GL_TEXTURE_2D, texture);
 		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 		glDrawArrays(GL_TRIANGLES, 0, 6);
-		//cout << "rendered" << endl;
 	}
 };
+/*class character
+{
+public:
+	float x, y, width, height, depth;
+	string texturePath;
+	unsigned int texture;
+	mat4 model;
+	object2D(float x, float y, float width, float height, float depth, const string texturePath)
+	{
+		this->x = x;
+		this->y = y;
+		this->width = width;
+		this->height = height;
+		this->depth = depth;
+		this->texturePath = texturePath;
+		this->texture = getTexture(texturePath);
+		model = translate(mat4(1.0f), glm::vec3(x, y, depth));
+		model = scale(model, vec3(width, height, 1.0f));
+	}
+	void renderObject()
+	{
+		glBindTexture(GL_TEXTURE_2D, texture);
+		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+	}
+};*/
 class room
 {
 public:
@@ -154,6 +153,7 @@ int main()
 		return -1;
 	}
 	glfwMakeContextCurrent(window);
+	glfwSetWindowAspectRatio(window, 1, 1);
 	glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 	glfwSetCursorPosCallback(window, mouse_callback);
 	glfwSetScrollCallback(window, scroll_callback);
@@ -193,7 +193,7 @@ int main()
 	textureLoc = glGetUniformLocation(shaderProgram, "texture1");
 	glUniform1i(textureLoc, 0);
 
-	view = glm::translate(mat4(1), vec3(-characterX, -characterY, viewDistance));
+	view = glm::translate(mat4(1), vec3(-characterX, -characterY, -10));
 
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glEnable(GL_DEPTH_TEST);
@@ -201,16 +201,17 @@ int main()
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glEnable(GL_MULTISAMPLE);
 
+	stbi_set_flip_vertically_on_load(true);
+
 	room room1(100, 100);
-	object2D hello(0.1, 0.1, 10, 10, 1,"InfinityFires.png");
+	object2D hello(0, 0, 1, 1, 1,"InfinityFires.png");
 	room1.addObject(&hello);
 	room::currentRoom = &room1;
-	updateProjection(static_cast<int>(scr_width), static_cast<int>(scr_height));
+	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 
 	while(!glfwWindowShouldClose(window))
 	{
-		//system("cls");
 		currentFrame = static_cast<float>(glfwGetTime());
 		deltaTime = currentFrame - lastFrame;
 		lastFrame = currentFrame;
@@ -218,10 +219,9 @@ int main()
 
 		glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-		view = glm::translate(mat4(1), vec3(-characterX, -characterY, viewDistance));
+		view = glm::translate(mat4(1), vec3(-characterX, -characterY, -10));
 		glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
 		room::currentRoom->renderRoom();
-		//cout << "character position" << characterX << "," << characterY << endl;
 		glfwSwapBuffers(window);
 		glfwPollEvents();
 	}
@@ -265,16 +265,10 @@ unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShad
 	}
 	return shaderProgramm;
 }
-void updateProjection(int width, int height)
+void updateProjection()
 {
-	if (width <= 0 || height <= 0)
-	{
-		return;
-	}
-
-	float worldWidth = room::currentRoom != NULL ? room::currentRoom->width : 100.0f;
-	float worldHeight = worldWidth * static_cast<float>(height) / static_cast<float>(width);
-	projection = glm::ortho(0.0f, worldWidth, 0.0f, worldHeight, 0.1f, 100.0f);
+	projection = glm::ortho(0.0f, viewDistance, 0.0f, viewDistance, 0.1f, 100.0f);
+	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 }
 void processInput(GLFWwindow* window)
 {
@@ -321,8 +315,7 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height)
 	scr_width = static_cast<float>(width);
 	scr_height = static_cast<float>(height);
 	glViewport(0, 0, width, height);
-	updateProjection(width, height);
-	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
+	updateProjection();
 }
 void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 {
@@ -330,7 +323,39 @@ void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 {
 	viewDistance -= (float)yoffset;
+	updateProjection();
 }
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
 {
+}
+unsigned int getTexture(string texturePath)
+{
+	unsigned int textureLoc;
+	glGenTextures(1, &textureLoc);
+	glBindTexture(GL_TEXTURE_2D, textureLoc);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	int widthq, heightq, nrChannels;
+	unsigned char* data = stbi_load(texturePath.c_str(), &widthq, &heightq, &nrChannels, 0);
+	if (data)
+	{
+		if (nrChannels >= 1 && nrChannels <= 4)
+		{
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glTexImage2D(GL_TEXTURE_2D, 0, internalFormats[nrChannels - 1], widthq, heightq, 0, fmtSpecular[nrChannels - 1], GL_UNSIGNED_BYTE, data);
+			glGenerateMipmap(GL_TEXTURE_2D);
+		}
+		else
+		{
+			std::cout << "Unsupported number of texture channels at location: " << texturePath << std::endl;
+		}
+		stbi_image_free(data);
+	}
+	else
+	{
+		std::cout << "Failed to load texture at location:" << texturePath << std::endl;
+	}
+	return textureLoc;
 }

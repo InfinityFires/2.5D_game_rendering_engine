@@ -79,59 +79,117 @@ public:
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
 };
-/*class character
+class character
 {
 public:
-	float x, y, width, height, depth;
+	float x, y, width, height,timeWalking;
 	string texturePath;
-	unsigned int texture;
+	static character* currentCharacter;
+	unsigned int textures[12];
+	unsigned int currentTexture;
 	mat4 model;
-	object2D(float x, float y, float width, float height, float depth, const string texturePath)
+	int curDir,frame;
+	character(float x, float y, float width, float height, const string texturePath)
 	{
 		this->x = x;
 		this->y = y;
 		this->width = width;
 		this->height = height;
-		this->depth = depth;
 		this->texturePath = texturePath;
-		this->texture = getTexture(texturePath);
-		model = translate(mat4(1.0f), glm::vec3(x, y, depth));
+		this->textures[0] = getTexture(texturePath + "_up_right.png");
+		this->textures[1] = getTexture(texturePath + "_up.png");
+		this->textures[2] = getTexture(texturePath + "_up_left.png");
+		this->textures[3] = getTexture(texturePath + "_down_right.png");
+		this->textures[4] = getTexture(texturePath + "_down.png");
+		this->textures[5] = getTexture(texturePath + "_down_left.png");
+		this->textures[6] = getTexture(texturePath + "_left_right.png");
+		this->textures[7] = getTexture(texturePath + "_left.png");
+		this->textures[8] = getTexture(texturePath + "_left_left.png");
+		this->textures[9] = getTexture(texturePath + "_right_right.png");
+		this->textures[10] = getTexture(texturePath + "_right.png");
+		this->textures[11] = getTexture(texturePath + "_right_left.png");
+		model = translate(mat4(1.0f), glm::vec3(x, y, y/100));
+		model = scale(model, vec3(width, height, 1.0f));
+		timeWalking = 0;
+		curDir = 0;
+		frame = 1;
+		currentTexture = textures[(curDir * 3) + (frame == 3 ? 1 : frame)];
+	}
+	void updateCharacter(int dir)
+	{
+		this->x = characterX;
+		this->y = characterY;
+		if (dir == curDir)
+		{
+			timeWalking += deltaTime;
+			if ((timeWalking / 0.25) >= 1)
+			{
+				timeWalking = 0;
+				frame++;
+				if (frame > 3)
+					frame = 0;
+			}
+			currentTexture = textures[(curDir * 3) + ((frame == 3)? 1 : frame)];
+		}
+		else if(dir>=0)
+		{
+			curDir = dir;
+			frame = 1;
+			currentTexture = textures[(curDir * 3) + ((frame == 3) ? 1 : frame)];
+		}
+		else
+		{
+			frame = 1;
+			currentTexture = textures[(curDir * 3) + ((frame == 3) ? 1 : frame)];
+		}
+		model = translate(mat4(1.0f), glm::vec3(x, y, y / 100));
 		model = scale(model, vec3(width, height, 1.0f));
 	}
 	void renderObject()
 	{
-		glBindTexture(GL_TEXTURE_2D, texture);
+		glBindTexture(GL_TEXTURE_2D, currentTexture);
 		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
-};*/
+};
+character* character::currentCharacter = NULL;
 class room
 {
 public:
 	float height, width;
 	static room* currentRoom;
 	vector<object2D*> objects;
+	vector<character*> characters;
 	room(float height, float width)
 	{
 		this->height = height;
 		this->width = width;
 	}
 
-	room(float height, float width, vector<object2D*> objects)
+	room(float height, float width, vector<object2D*> objects, vector<character*> characters)
 	{
 		this->height = height;
 		this->width = width;
 		this->objects = objects;
+		this->characters = characters;
 	}
 	void addObject(object2D* obj)
 	{
 		objects.push_back(obj);
+	}
+	void addCharacter(character* charObj)
+	{
+		characters.push_back(charObj);
 	}
 	void renderRoom()
 	{
 		for (int i = 0; i < objects.size(); i++)
 		{
 			objects[i]->renderObject();
+		}
+		for (int i = 0; i < characters.size(); i++)
+		{
+			characters[i]->renderObject();	
 		}
 	}
 };
@@ -205,13 +263,17 @@ int main()
 
 	room room1(100, 100);
 	object2D hello(0, 0, 1, 1, 1,"InfinityFires.png");
+	character christina(0, 0, 2, 3, "Christina");
 	room1.addObject(&hello);
+	room1.addCharacter(&christina);
+	character::currentCharacter = &christina;
 	room::currentRoom = &room1;
 	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 
 	while(!glfwWindowShouldClose(window))
 	{
+		system("cls");
 		currentFrame = static_cast<float>(glfwGetTime());
 		deltaTime = currentFrame - lastFrame;
 		lastFrame = currentFrame;
@@ -224,6 +286,7 @@ int main()
 		room::currentRoom->renderRoom();
 		glfwSwapBuffers(window);
 		glfwPollEvents();
+		cout << "timeWalking: " << christina.timeWalking << " frame: " << christina.frame << " currentTexture: " << christina.currentTexture << endl;
 	}
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO);
@@ -283,6 +346,7 @@ void processInput(GLFWwindow* window)
 		{
 			characterY = room::currentRoom->height;
 		}
+		character::currentCharacter->updateCharacter(1);
 	}
 	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
 	{
@@ -291,6 +355,7 @@ void processInput(GLFWwindow* window)
 		{
 			characterY = 0;
 		}
+		character::currentCharacter->updateCharacter(0);
 	}
 	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
 	{
@@ -299,7 +364,7 @@ void processInput(GLFWwindow* window)
 		{
 			characterX = 0;
 		}
-		
+		character::currentCharacter->updateCharacter(2);
 	}
 	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
 	{
@@ -308,6 +373,11 @@ void processInput(GLFWwindow* window)
 		{
 			characterX = room::currentRoom->width;
 		}
+		character::currentCharacter->updateCharacter(3);
+	}
+	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_S) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_A) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_D) == GLFW_RELEASE)
+	{
+		character::currentCharacter->updateCharacter(-1);
 	}
 }
 void framebuffer_size_callback(GLFWwindow* window, int width, int height)

@@ -28,17 +28,19 @@ void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
 void processInput(GLFWwindow* window);
-void updateProjection();		
+void updateProjection();
+void updateView();
 const char* vertexShaderSource = "#version 330 core\n"
-"layout(location = 0) in vec3 vertex; \n"
+"layout(location = 0) in vec2 vertex; \n"
+"layout(location = 1) in vec2 texCoord;\n"
 "out vec2 TexCoords;\n"
 "uniform mat4 view;\n"
 "uniform mat4 model;\n"
 "uniform mat4 projection;\n"
 "void main()\n"
 "{\n"
-"	gl_Position = projection * view * model*vec4(vertex, 1.0);\n"
-"	TexCoords = vertex.xy;\n"
+"	gl_Position = projection * view * model*vec4(vertex, 0.0, 1.0);\n"
+"	TexCoords = texCoord;\n"
 "}\0";
 const char* fragmentShaderSource = "#version 330 core\n"
 "uniform sampler2D texture1;\n"
@@ -49,18 +51,19 @@ const char* fragmentShaderSource = "#version 330 core\n"
 "	FragColor=texture(texture1, TexCoords);\n"
 "}\0";
 unsigned int shaderProgram,viewLoc,modelLoc,projectionLoc,textureLoc;
-float scr_width = 800, scr_height = 800,characterX=0,characterY=0,viewDistance=5,currentFrame=0,lastFrame=0,deltaTime=0;
+float scr_width = 800, scr_height = 800,cameraX=0,cameraY=0,viewDistance=5,currentFrame=0,lastFrame=0,deltaTime=0;
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
 class object2D
 {
 public:
-	float x, y, width, height,depth	;
+	float x, y, width, height,depth,bounds[4];
 	string texturePath;
 	unsigned int texture;
+	bool isSolid;
 	mat4 model;
-	object2D(float x, float y, float width, float height, float depth, const string texturePath)
+	object2D(float x, float y, float width, float height, float depth, const string texturePath, bool isSolid = false)
 	{
 		this->x = x;
 		this->y = y;
@@ -69,8 +72,13 @@ public:
 		this->depth = depth;
 		this->texturePath = texturePath;
 		this->texture = getTexture(texturePath);
+		this->isSolid = isSolid;
 		model = translate(mat4(1.0f), glm::vec3(x, y, depth));
 		model = scale(model, vec3(width, height, 1.0f));
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
 	}
 	void renderObject()
 	{
@@ -82,7 +90,7 @@ public:
 class character
 {
 public:
-	float x, y, width, height,timeWalking;
+	float x, y, width, height,timeWalking,bounds[4];
 	string texturePath;
 	static character* currentCharacter;
 	unsigned int textures[12];
@@ -114,11 +122,13 @@ public:
 		curDir = 0;
 		frame = 1;
 		currentTexture = textures[(curDir * 3) + (frame == 3 ? 1 : frame)];
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
 	}
 	void updateCharacter(int dir)
 	{
-		this->x = characterX;
-		this->y = characterY;
 		if (dir == curDir)
 		{
 			timeWalking += deltaTime;
@@ -144,6 +154,10 @@ public:
 		}
 		model = translate(mat4(1.0f), glm::vec3(x, y, y / 100));
 		model = scale(model, vec3(width, height, 1.0f));
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
 	}
 	void renderObject()
 	{
@@ -192,6 +206,22 @@ public:
 			characters[i]->renderObject();	
 		}
 	}
+	/*void checkCollision()
+	{
+		character* charObj = character::currentCharacter;
+		for (int i = 0; i < objects.size(); i++)
+		{
+			if (objects[i]->isSolid)
+			{
+				    charObj->x=charObj->bounds[0]> objects[i]->bounds[1] ?
+					charObj->x - 0.5 * charObj->width < objects[i]->x + 0.5 * objects[i]->width
+					charObj->y + 0.5 * charObj->height > objects[i]->y - 0.5 * objects[i]->height 
+					charObj->y - 0.5 * charObj->height < objects[i]->y + 0.5 * objects[i]->height
+				{
+				}
+			}
+		}
+	}*/
 };
 room* room::currentRoom = NULL;
 int main()
@@ -227,12 +257,12 @@ int main()
 	glUseProgram(shaderProgram);
 	float vertices[] =
 	{
-		0.0f, 0.0f, 0.0f,
-		0.0f, 1.0f, 0.0f,
-		1.0f, 1.0f, 0.0f,
-		1.0f, 1.0f, 0.0f,
-		1.0f, 0.0f, 0.0f,
-		0.0f, 0.0f, 0.0f,
+		-0.5f,-0.5f,0.0f, 0.0f,
+		-0.5f,0.5f,0.0f, 1.0f,
+		0.5f,0.5f, 1.0f, 1.0f, 
+		0.5f,0.5f,1.0f, 1.0f, 
+		0.5f,-0.5f,1.0f, 0.0f,
+		-0.5f,-0.5f,0.0f, 0.0f,
 	};
 
 	unsigned int VBO, VAO;
@@ -241,8 +271,10 @@ int main()
 	glBindVertexArray(VAO);
 	glBindBuffer(GL_ARRAY_BUFFER, VBO);
 	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
 	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
+	glEnableVertexAttribArray(1);
 	glActiveTexture(GL_TEXTURE0);
 
 	viewLoc = glGetUniformLocation(shaderProgram, "view");
@@ -250,9 +282,6 @@ int main()
 	projectionLoc = glGetUniformLocation(shaderProgram, "projection");
 	textureLoc = glGetUniformLocation(shaderProgram, "texture1");
 	glUniform1i(textureLoc, 0);
-
-	view = glm::translate(mat4(1), vec3(-characterX, -characterY, -10));
-
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_BLEND);
@@ -262,7 +291,7 @@ int main()
 	stbi_set_flip_vertically_on_load(true);
 
 	room room1(100, 100);
-	object2D hello(0, 0, 1, 1, 1,"InfinityFires.png");
+	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png");
 	character christina(0, 0, 2, 3, "Christina");
 	room1.addObject(&hello);
 	room1.addCharacter(&christina);
@@ -281,8 +310,7 @@ int main()
 
 		glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-		view = glm::translate(mat4(1), vec3(-characterX, -characterY, -10));
-		glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
+		updateView();
 		room::currentRoom->renderRoom();
 		glfwSwapBuffers(window);
 		glfwPollEvents();
@@ -341,37 +369,37 @@ void processInput(GLFWwindow* window)
 	}
 	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
 	{
-		characterY += 1 * deltaTime;
-		if (characterY >= room::currentRoom->height)
+		character::currentCharacter->y += 1 * deltaTime;
+		if (character::currentCharacter->y+0.5*character::currentCharacter->height >= room::currentRoom->height)
 		{
-			characterY = room::currentRoom->height;
+			character::currentCharacter->y = room::currentRoom->height-0.5*character::currentCharacter->height;
 		}
 		character::currentCharacter->updateCharacter(1);
 	}
 	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
 	{
-		characterY -= 1 * deltaTime;
-		if (characterY <= 0)
+		character::currentCharacter->y -= 1 * deltaTime;
+		if (character::currentCharacter->y-0.5*character::currentCharacter->height <= 0)
 		{
-			characterY = 0;
+			character::currentCharacter->y = 0.5*character::currentCharacter->height;
 		}
 		character::currentCharacter->updateCharacter(0);
 	}
 	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
 	{
-		characterX -= 1 * deltaTime;
-		if (characterX <= 0)
+		character::currentCharacter->x -= 1 * deltaTime;
+		if (character::currentCharacter->x-0.5*character::currentCharacter->width <= 0)
 		{
-			characterX = 0;
+			character::currentCharacter->x = 0.5*character::currentCharacter->width;
 		}
 		character::currentCharacter->updateCharacter(2);
 	}
 	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
 	{
-		characterX += 1 * deltaTime;
-		if (characterX >= room::currentRoom->width)
+		character::currentCharacter->x += 1 * deltaTime;
+		if (character::currentCharacter->x+0.5*character::currentCharacter->width >= room::currentRoom->width)
 		{
-			characterX = room::currentRoom->width;
+			character::currentCharacter->x = room::currentRoom->width-0.5*character::currentCharacter->width;
 		}
 		character::currentCharacter->updateCharacter(3);
 	}
@@ -428,4 +456,11 @@ unsigned int getTexture(string texturePath)
 		std::cout << "Failed to load texture at location:" << texturePath << std::endl;
 	}
 	return textureLoc;
+}
+void updateView()
+{
+	cameraX = character::currentCharacter->x > room::currentRoom->width - (viewDistance / 2) || character::currentCharacter->x < (viewDistance / 2) ?  cameraX: character::currentCharacter->x-(viewDistance / 2);
+	cameraY = character::currentCharacter->y > room::currentRoom->height - (viewDistance / 2) || character::currentCharacter->y < (viewDistance / 2) ? cameraY: character::currentCharacter->y-(viewDistance / 2);
+	view = glm::translate(mat4(1), vec3(-cameraX, -cameraY, -10));
+	glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
 }

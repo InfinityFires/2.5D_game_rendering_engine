@@ -206,22 +206,35 @@ public:
 			characters[i]->renderObject();	
 		}
 	}
-	/*void checkCollision()
+	void checkCollision(int dir)
 	{
 		character* charObj = character::currentCharacter;
 		for (int i = 0; i < objects.size(); i++)
 		{
 			if (objects[i]->isSolid)
 			{
-				    charObj->x=charObj->bounds[0]> objects[i]->bounds[1] ?
-					charObj->x - 0.5 * charObj->width < objects[i]->x + 0.5 * objects[i]->width
-					charObj->y + 0.5 * charObj->height > objects[i]->y - 0.5 * objects[i]->height 
-					charObj->y - 0.5 * charObj->height < objects[i]->y + 0.5 * objects[i]->height
+				if (charObj->bounds[0] > objects[i]->bounds[1] && charObj->bounds[1]<objects[i]->bounds[0] && charObj->bounds[2]>objects[i]->bounds[3] && charObj->bounds[3] < objects[i]->bounds[2])
 				{
+					if (dir== 1)
+					{
+						charObj->y = objects[i]->bounds[3] - 0.51 * charObj->height;
+					}
+					else if (dir== 0)
+					{
+						charObj->y = objects[i]->bounds[2] + 0.51 * charObj->height;
+					}
+					else if (dir == 2)
+					{
+						charObj->x = objects[i]->bounds[0] + 0.51 * charObj->width;
+					}
+					else if (dir == 3)
+					{
+						charObj->x = objects[i]->bounds[1] - 0.51* charObj->width;
+					}
 				}
 			}
 		}
-	}*/
+	}
 };
 room* room::currentRoom = NULL;
 int main()
@@ -291,9 +304,10 @@ int main()
 	stbi_set_flip_vertically_on_load(true);
 
 	room room1(100, 100);
-	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png");
+	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png",true);
 	character christina(0, 0, 2, 3, "Christina");
 	room1.addObject(&hello);
+	room1.addObject(&meow);
 	room1.addCharacter(&christina);
 	character::currentCharacter = &christina;
 	room::currentRoom = &room1;
@@ -375,6 +389,7 @@ void processInput(GLFWwindow* window)
 			character::currentCharacter->y = room::currentRoom->height-0.5*character::currentCharacter->height;
 		}
 		character::currentCharacter->updateCharacter(1);
+		room::currentRoom->checkCollision(1);
 	}
 	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
 	{
@@ -384,6 +399,7 @@ void processInput(GLFWwindow* window)
 			character::currentCharacter->y = 0.5*character::currentCharacter->height;
 		}
 		character::currentCharacter->updateCharacter(0);
+		room::currentRoom->checkCollision(0);
 	}
 	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
 	{
@@ -393,6 +409,7 @@ void processInput(GLFWwindow* window)
 			character::currentCharacter->x = 0.5*character::currentCharacter->width;
 		}
 		character::currentCharacter->updateCharacter(2);
+		room::currentRoom->checkCollision(2);
 	}
 	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
 	{
@@ -402,6 +419,7 @@ void processInput(GLFWwindow* window)
 			character::currentCharacter->x = room::currentRoom->width-0.5*character::currentCharacter->width;
 		}
 		character::currentCharacter->updateCharacter(3);
+		room::currentRoom->checkCollision(3);
 	}
 	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_S) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_A) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_D) == GLFW_RELEASE)
 	{

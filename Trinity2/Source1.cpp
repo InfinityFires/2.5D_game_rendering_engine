@@ -61,9 +61,8 @@ public:
 	float x, y, width, height,depth,bounds[4];
 	string texturePath;
 	unsigned int texture;
-	bool isSolid;
 	mat4 model;
-	object2D(float x, float y, float width, float height, float depth, const string texturePath, bool isSolid = false)
+	object2D(float x, float y, float width, float height, float depth, const string texturePath)
 	{
 		this->x = x;
 		this->y = y;
@@ -72,7 +71,6 @@ public:
 		this->depth = depth;
 		this->texturePath = texturePath;
 		this->texture = getTexture(texturePath);
-		this->isSolid = isSolid;
 		model = translate(mat4(1.0f), glm::vec3(x, y, depth));
 		model = scale(model, vec3(width, height, 1.0f));
 		bounds[0] = x + 0.5 * width;
@@ -87,6 +85,33 @@ public:
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
 };
+class collisionBox
+{
+public:
+	static unsigned int texture;
+	float x, y, width, height, bounds[4];
+	mat4 model;
+	collisionBox(float x, float y, float width, float height)
+	{
+		this->x = x;
+		this->y = y;
+		this->width = width;
+		this->height = height;
+		model = translate(mat4(1.0f), glm::vec3(x, y, 2));
+		model = scale(model, vec3(width, height, 1.0f));
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
+	}
+	void renderObject()
+	{
+		glBindTexture(GL_TEXTURE_2D, texture);
+		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+	}
+};
+unsigned int collisionBox::texture = NULL;
 class character
 {
 public:
@@ -127,6 +152,11 @@ public:
 		bounds[2] = y + 0.5 * height;
 		bounds[3] = y - 0.5 * height;
 	}
+	void setModels()
+	{
+		model = translate(mat4(1.0f), glm::vec3(x, y, y / 100));
+		model = scale(model, vec3(width, height, 1.0f));
+	}
 	void updateCharacter(int dir)
 	{
 		if (dir == curDir)
@@ -152,8 +182,6 @@ public:
 			frame = 1;
 			currentTexture = textures[(curDir * 3) + ((frame == 3) ? 1 : frame)];
 		}
-		model = translate(mat4(1.0f), glm::vec3(x, y, y / 100));
-		model = scale(model, vec3(width, height, 1.0f));
 		bounds[0] = x + 0.5 * width;
 		bounds[1] = x - 0.5 * width;
 		bounds[2] = y + 0.5 * height;
@@ -174,6 +202,7 @@ public:
 	static room* currentRoom;
 	vector<object2D*> objects;
 	vector<character*> characters;
+	vector<collisionBox*> collisionBoxes;
 	room(float height, float width)
 	{
 		this->height = height;
@@ -191,9 +220,22 @@ public:
 	{
 		objects.push_back(obj);
 	}
+	void addObject(object2D* obj, bool isSolid)
+	{
+		if (isSolid)
+		{
+			collisionBox* collBox = new collisionBox(obj->x, obj->y, obj->width, obj->height);
+			collisionBoxes.push_back(collBox);
+		}
+		objects.push_back(obj);
+	}
 	void addCharacter(character* charObj)
 	{
 		characters.push_back(charObj);
+	}
+	void addCollisionBox(collisionBox* collBox)
+	{
+		collisionBoxes.push_back(collBox);
 	}
 	void renderRoom()
 	{
@@ -206,33 +248,37 @@ public:
 			characters[i]->renderObject();	
 		}
 	}
+	void renderCollisionBoxes()
+	{
+		for (int i = 0; i < collisionBoxes.size(); i++)
+		{
+			collisionBoxes[i]->renderObject();
+		}
+	}
 	void checkCollision(int dir)
 	{
 		character* charObj = character::currentCharacter;
-		for (int i = 0; i < objects.size(); i++)
+		for (int i = 0; i < collisionBoxes.size(); i++)
 		{
-			if (objects[i]->isSolid)
-			{
-				if (charObj->bounds[0] > objects[i]->bounds[1] && charObj->bounds[1]<objects[i]->bounds[0] && charObj->bounds[2]>objects[i]->bounds[3] && charObj->bounds[3] < objects[i]->bounds[2])
+				if (charObj->bounds[0] > collisionBoxes[i]->bounds[1] && charObj->bounds[1]<collisionBoxes[i]->bounds[0] && charObj->bounds[2]>collisionBoxes[i]->bounds[3] && charObj->bounds[3] < collisionBoxes[i]->bounds[2])
 				{
 					if (dir== 1)
 					{
-						charObj->y = objects[i]->bounds[3] - 0.51 * charObj->height;
+						charObj->y = collisionBoxes[i]->bounds[3] - 0.50000 * charObj->height;
 					}
 					else if (dir== 0)
 					{
-						charObj->y = objects[i]->bounds[2] + 0.51 * charObj->height;
+						charObj->y = collisionBoxes[i]->bounds[2] + 0.50000 * charObj->height;
 					}
 					else if (dir == 2)
 					{
-						charObj->x = objects[i]->bounds[0] + 0.51 * charObj->width;
+						charObj->x = collisionBoxes[i]->bounds[0] + 0.50000 * charObj->width;
 					}
 					else if (dir == 3)
 					{
-						charObj->x = objects[i]->bounds[1] - 0.51* charObj->width;
+						charObj->x = collisionBoxes[i]->bounds[1] - 0.50000 * charObj->width;
 					}
 				}
-			}
 		}
 	}
 };
@@ -303,11 +349,13 @@ int main()
 
 	stbi_set_flip_vertically_on_load(true);
 
+	collisionBox::texture = getTexture("collisionBox.png");
+
 	room room1(100, 100);
-	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png",true);
+	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png");
 	character christina(0, 0, 2, 3, "Christina");
 	room1.addObject(&hello);
-	room1.addObject(&meow);
+	room1.addObject(&meow,true);
 	room1.addCharacter(&christina);
 	character::currentCharacter = &christina;
 	room::currentRoom = &room1;
@@ -316,7 +364,7 @@ int main()
 
 	while(!glfwWindowShouldClose(window))
 	{
-		system("cls");
+		//system("cls");
 		currentFrame = static_cast<float>(glfwGetTime());
 		deltaTime = currentFrame - lastFrame;
 		lastFrame = currentFrame;
@@ -326,9 +374,10 @@ int main()
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		updateView();
 		room::currentRoom->renderRoom();
+		room::currentRoom->renderCollisionBoxes();
 		glfwSwapBuffers(window);
 		glfwPollEvents();
-		cout << "timeWalking: " << christina.timeWalking << " frame: " << christina.frame << " currentTexture: " << christina.currentTexture << endl;
+		//cout << "timeWalking: " << christina.timeWalking << " frame: " << christina.frame << " currentTexture: " << christina.currentTexture << endl;
 	}
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO);
@@ -390,6 +439,7 @@ void processInput(GLFWwindow* window)
 		}
 		character::currentCharacter->updateCharacter(1);
 		room::currentRoom->checkCollision(1);
+		character::currentCharacter->setModels();
 	}
 	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
 	{
@@ -400,6 +450,7 @@ void processInput(GLFWwindow* window)
 		}
 		character::currentCharacter->updateCharacter(0);
 		room::currentRoom->checkCollision(0);
+		character::currentCharacter->setModels();
 	}
 	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
 	{
@@ -410,6 +461,7 @@ void processInput(GLFWwindow* window)
 		}
 		character::currentCharacter->updateCharacter(2);
 		room::currentRoom->checkCollision(2);
+		character::currentCharacter->setModels();
 	}
 	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
 	{
@@ -420,6 +472,7 @@ void processInput(GLFWwindow* window)
 		}
 		character::currentCharacter->updateCharacter(3);
 		room::currentRoom->checkCollision(3);
+		character::currentCharacter->setModels();
 	}
 	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_S) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_A) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_D) == GLFW_RELEASE)
 	{

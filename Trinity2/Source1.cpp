@@ -55,6 +55,53 @@ float scr_width = 800, scr_height = 800,cameraX=0,cameraY=0,viewDistance=5,curre
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
+class cooldown
+{
+public:
+	static vector<cooldown*> cooldowns,doneCooldowns;
+	double max;
+	double current;
+	bool done;
+	cooldown(double n)
+	{
+		max = n;
+		current = n;
+		done = true;
+		doneCooldowns.push_back(this);
+	}
+	static void updateCooldowns()
+	{
+		for(int i = 0; i < cooldowns.size(); i++)
+		{
+			cooldowns[i]->current+=deltaTime;
+			if (cooldowns[i]->current >= cooldowns[i]->max)
+			{
+				cooldowns[i]->done = true;
+				doneCooldowns.push_back(cooldowns[i]);
+				cooldowns.erase(cooldowns.begin() + i);
+				i--;
+			}
+		}
+	}
+	void resetCooldown()
+	{
+		current = 0;
+		for (int i = 0; i < doneCooldowns.size(); i++)
+		{
+			if (doneCooldowns[i] == this)
+			{
+				cooldowns.push_back(this);
+				doneCooldowns.erase(doneCooldowns.begin() + i);
+				break;
+			}
+		}
+		done = false;
+	}
+};
+vector<cooldown*> cooldown::cooldowns = {};
+vector<cooldown*> cooldown::doneCooldowns = {};
+cooldown characterSwapCooldown(0.5);
+cooldown inputCooldown(0.1);
 class object2D
 {
 public:
@@ -203,18 +250,20 @@ public:
 	vector<object2D*> objects;
 	vector<character*> characters;
 	vector<collisionBox*> collisionBoxes;
+	int curCharacter;
 	room(float height, float width)
 	{
 		this->height = height;
 		this->width = width;
+		curCharacter = 0;
 	}
-
 	room(float height, float width, vector<object2D*> objects, vector<character*> characters)
 	{
 		this->height = height;
 		this->width = width;
 		this->objects = objects;
 		this->characters = characters;
+		curCharacter = 0;
 	}
 	void addObject(object2D* obj)
 	{
@@ -279,6 +328,15 @@ public:
 						charObj->x = collisionBoxes[i]->bounds[1] - 0.50000 * charObj->width;
 					}
 				}
+		}
+	}
+	void changeCharacter()
+	{
+		character::currentCharacter = characters[curCharacter];
+		curCharacter++;
+		if (curCharacter >= characters.size())
+		{
+			curCharacter = 0;
 		}
 	}
 };
@@ -350,15 +408,15 @@ int main()
 	stbi_set_flip_vertically_on_load(true);
 
 	collisionBox::texture = getTexture("collisionBox.png");
-
 	room room1(100, 100);
 	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png");
-	character christina(0, 0, 2, 3, "Christina");
+	character christina(0, 0, 2, 3, "Christina"), christina2(5, 5, 2, 3, "Christina");
 	room1.addObject(&hello);
 	room1.addObject(&meow,true);
 	room1.addCharacter(&christina);
-	character::currentCharacter = &christina;
+	room1.addCharacter(&christina2);
 	room::currentRoom = &room1;
+	room::currentRoom->changeCharacter();
 	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 
@@ -377,6 +435,7 @@ int main()
 		room::currentRoom->renderCollisionBoxes();
 		glfwSwapBuffers(window);
 		glfwPollEvents();
+		cooldown::updateCooldowns();
 		//cout << "timeWalking: " << christina.timeWalking << " frame: " << christina.frame << " currentTexture: " << christina.currentTexture << endl;
 	}
 	glDeleteVertexArrays(1, &VAO);
@@ -426,57 +485,69 @@ void updateProjection()
 }
 void processInput(GLFWwindow* window)
 {
-	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+	if (inputCooldown.done)
 	{
-		glfwSetWindowShouldClose(window, true);
-	}
-	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
-	{
-		character::currentCharacter->y += 1 * deltaTime;
-		if (character::currentCharacter->y+0.5*character::currentCharacter->height >= room::currentRoom->height)
+		if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
 		{
-			character::currentCharacter->y = room::currentRoom->height-0.5*character::currentCharacter->height;
+			glfwSetWindowShouldClose(window, true);
 		}
-		character::currentCharacter->updateCharacter(1);
-		room::currentRoom->checkCollision(1);
-		character::currentCharacter->setModels();
-	}
-	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
-	{
-		character::currentCharacter->y -= 1 * deltaTime;
-		if (character::currentCharacter->y-0.5*character::currentCharacter->height <= 0)
+		if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS && glfwGetKey(window, GLFW_KEY_LEFT_ALT) == GLFW_PRESS && glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && characterSwapCooldown.done)
 		{
-			character::currentCharacter->y = 0.5*character::currentCharacter->height;
+			room::currentRoom->changeCharacter();
+			characterSwapCooldown.resetCooldown();
+			inputCooldown.resetCooldown();
 		}
-		character::currentCharacter->updateCharacter(0);
-		room::currentRoom->checkCollision(0);
-		character::currentCharacter->setModels();
-	}
-	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
-	{
-		character::currentCharacter->x -= 1 * deltaTime;
-		if (character::currentCharacter->x-0.5*character::currentCharacter->width <= 0)
+		else
 		{
-			character::currentCharacter->x = 0.5*character::currentCharacter->width;
+			if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+			{
+				character::currentCharacter->y += 1 * deltaTime;
+				if (character::currentCharacter->y + 0.5 * character::currentCharacter->height >= room::currentRoom->height)
+				{
+					character::currentCharacter->y = room::currentRoom->height - 0.5 * character::currentCharacter->height;
+				}
+				character::currentCharacter->updateCharacter(1);
+				room::currentRoom->checkCollision(1);
+				character::currentCharacter->setModels();
+			}
+			if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+			{
+				character::currentCharacter->y -= 1 * deltaTime;
+				if (character::currentCharacter->y - 0.5 * character::currentCharacter->height <= 0)
+				{
+					character::currentCharacter->y = 0.5 * character::currentCharacter->height;
+				}
+				character::currentCharacter->updateCharacter(0);
+				room::currentRoom->checkCollision(0);
+				character::currentCharacter->setModels();
+			}
+			if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+			{
+				character::currentCharacter->x -= 1 * deltaTime;
+				if (character::currentCharacter->x - 0.5 * character::currentCharacter->width <= 0)
+				{
+					character::currentCharacter->x = 0.5 * character::currentCharacter->width;
+				}
+				character::currentCharacter->updateCharacter(2);
+				room::currentRoom->checkCollision(2);
+				character::currentCharacter->setModels();
+			}
+			if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+			{
+				character::currentCharacter->x += 1 * deltaTime;
+				if (character::currentCharacter->x + 0.5 * character::currentCharacter->width >= room::currentRoom->width)
+				{
+					character::currentCharacter->x = room::currentRoom->width - 0.5 * character::currentCharacter->width;
+				}
+				character::currentCharacter->updateCharacter(3);
+				room::currentRoom->checkCollision(3);
+				character::currentCharacter->setModels();
+			}
+			if (glfwGetKey(window, GLFW_KEY_W) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_S) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_A) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_D) == GLFW_RELEASE)
+			{
+				character::currentCharacter->updateCharacter(-1);
+			}
 		}
-		character::currentCharacter->updateCharacter(2);
-		room::currentRoom->checkCollision(2);
-		character::currentCharacter->setModels();
-	}
-	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
-	{
-		character::currentCharacter->x += 1 * deltaTime;
-		if (character::currentCharacter->x+0.5*character::currentCharacter->width >= room::currentRoom->width)
-		{
-			character::currentCharacter->x = room::currentRoom->width-0.5*character::currentCharacter->width;
-		}
-		character::currentCharacter->updateCharacter(3);
-		room::currentRoom->checkCollision(3);
-		character::currentCharacter->setModels();
-	}
-	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_S) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_A) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_D) == GLFW_RELEASE)
-	{
-		character::currentCharacter->updateCharacter(-1);
 	}
 }
 void framebuffer_size_callback(GLFWwindow* window, int width, int height)

@@ -245,7 +245,7 @@ character* character::currentCharacter = NULL;
 class room
 {
 public:
-	float height, width;
+	float height, width,characterBounds[4],cameraBounds[3];
 	static room* currentRoom;
 	vector<object2D*> objects;
 	vector<character*> characters;
@@ -256,6 +256,11 @@ public:
 		this->height = height;
 		this->width = width;
 		curCharacter = 0;
+		for (int i = 0;i < 4;i++)
+			characterBounds[i] = 0;
+		cameraBounds[1] = viewDistance / 2;
+		cameraBounds[0] = width - viewDistance / 2;
+		cameraBounds[2] = height - viewDistance / 2;
 	}
 	room(float height, float width, vector<object2D*> objects, vector<character*> characters)
 	{
@@ -264,6 +269,9 @@ public:
 		this->objects = objects;
 		this->characters = characters;
 		curCharacter = 0;
+		cameraBounds[1] = 0;
+		cameraBounds[0] = width - viewDistance;
+		cameraBounds[2] = height - viewDistance;
 	}
 	void addObject(object2D* obj)
 	{
@@ -338,6 +346,16 @@ public:
 		{
 			curCharacter = 0;
 		}
+		characterBounds[0] = width -  0.5 * character::currentCharacter->width;
+		characterBounds[1] = 0.5 * character::currentCharacter->width;
+		characterBounds[2] = height - 0.5 * character::currentCharacter->height;
+		characterBounds[3] = 0.5 * character::currentCharacter->height;
+	}
+	void updateCameraBounds()
+	{
+		cameraBounds[1] = 0;
+		cameraBounds[0] = width - viewDistance;
+		cameraBounds[2] = height - viewDistance;
 	}
 };
 room* room::currentRoom = NULL;
@@ -480,6 +498,7 @@ unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShad
 }
 void updateProjection()
 {
+	room::currentRoom->updateCameraBounds();
 	projection = glm::ortho(0.0f, viewDistance, 0.0f, viewDistance, 0.1f, 100.0f);
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 }
@@ -502,9 +521,9 @@ void processInput(GLFWwindow* window)
 			if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
 			{
 				character::currentCharacter->y += 1 * deltaTime;
-				if (character::currentCharacter->y + 0.5 * character::currentCharacter->height >= room::currentRoom->height)
+				if (character::currentCharacter->y + 0.5>= room::currentRoom->characterBounds[2])
 				{
-					character::currentCharacter->y = room::currentRoom->height - 0.5 * character::currentCharacter->height;
+					character::currentCharacter->y = room::currentRoom->characterBounds[2];
 				}
 				character::currentCharacter->updateCharacter(1);
 				room::currentRoom->checkCollision(1);
@@ -513,9 +532,9 @@ void processInput(GLFWwindow* window)
 			if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
 			{
 				character::currentCharacter->y -= 1 * deltaTime;
-				if (character::currentCharacter->y - 0.5 * character::currentCharacter->height <= 0)
+				if (character::currentCharacter->y <= room::currentRoom->characterBounds[3])
 				{
-					character::currentCharacter->y = 0.5 * character::currentCharacter->height;
+					character::currentCharacter->y = room::currentRoom->characterBounds[3];
 				}
 				character::currentCharacter->updateCharacter(0);
 				room::currentRoom->checkCollision(0);
@@ -524,9 +543,9 @@ void processInput(GLFWwindow* window)
 			if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
 			{
 				character::currentCharacter->x -= 1 * deltaTime;
-				if (character::currentCharacter->x - 0.5 * character::currentCharacter->width <= 0)
+				if (character::currentCharacter->x<= room::currentRoom->characterBounds[1])
 				{
-					character::currentCharacter->x = 0.5 * character::currentCharacter->width;
+					character::currentCharacter->x = room::currentRoom->characterBounds[1];
 				}
 				character::currentCharacter->updateCharacter(2);
 				room::currentRoom->checkCollision(2);
@@ -535,11 +554,11 @@ void processInput(GLFWwindow* window)
 			if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
 			{
 				character::currentCharacter->x += 1 * deltaTime;
-				if (character::currentCharacter->x + 0.5 * character::currentCharacter->width >= room::currentRoom->width)
-				{
-					character::currentCharacter->x = room::currentRoom->width - 0.5 * character::currentCharacter->width;
-				}
 				character::currentCharacter->updateCharacter(3);
+				if (character::currentCharacter->x>= room::currentRoom->characterBounds[0])
+				{
+					character::currentCharacter->x = room::currentRoom->characterBounds[0];
+				}
 				room::currentRoom->checkCollision(3);
 				character::currentCharacter->setModels();
 			}
@@ -601,8 +620,10 @@ unsigned int getTexture(string texturePath)
 }
 void updateView()
 {
-	cameraX = character::currentCharacter->x > room::currentRoom->width - (viewDistance / 2) || character::currentCharacter->x < (viewDistance / 2) ?  cameraX: character::currentCharacter->x-(viewDistance / 2);
-	cameraY = character::currentCharacter->y > room::currentRoom->height - (viewDistance / 2) || character::currentCharacter->y < (viewDistance / 2) ? cameraY: character::currentCharacter->y-(viewDistance / 2);
+	float visX = character::currentCharacter->x - (viewDistance / 2);
+	float visY = character::currentCharacter->y - (viewDistance / 2);
+	cameraX = visX > room::currentRoom->cameraBounds[0] ? room::currentRoom->cameraBounds[0]: visX < room::currentRoom->cameraBounds[1] ?  room::currentRoom->cameraBounds[1] : visX;
+	cameraY = visY > room::currentRoom->cameraBounds[2] ? room::currentRoom->cameraBounds[2]: visY < room::currentRoom->cameraBounds[1] ? room::currentRoom->cameraBounds[1]	: visY;
 	view = glm::translate(mat4(1), vec3(-cameraX, -cameraY, -10));
 	glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
 }

@@ -436,7 +436,7 @@ int main()
 	stbi_set_flip_vertically_on_load(true);
 
 	collisionBox::texture = getTexture("collisionBox.png");
-	room room1(100, 100);
+	room room1(5, 5);
 	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png");
 	character christina(0, 0, 2, 3, "Christina"), christina2(5, 5, 2, 3, "Christina");
 	room1.addObject(&hello);
@@ -545,11 +545,15 @@ void processInput(GLFWwindow* window)
 					if (yMotion > 0)
 					{
 						character::currentCharacter->updateCharacter(1);
+						if (character::currentCharacter->y > room::currentRoom->characterBounds[2])
+							character::currentCharacter->y = room::currentRoom->characterBounds[2];
 						room::currentRoom->checkCollision(1);
 					}
 					else
 					{
 						character::currentCharacter->updateCharacter(0);
+						if (character::currentCharacter->y < room::currentRoom->characterBounds[3])
+							character::currentCharacter->y = room::currentRoom->characterBounds[3];
 						room::currentRoom->checkCollision(0);
 					}
 				}
@@ -559,11 +563,15 @@ void processInput(GLFWwindow* window)
 					if (xMotion > 0)
 					{
 						character::currentCharacter->updateCharacter(3);
+						if (character::currentCharacter->x > room::currentRoom->characterBounds[0])
+							character::currentCharacter->x = room::currentRoom->characterBounds[0];
 						room::currentRoom->checkCollision(3);
 					}
 					else
 					{
 						character::currentCharacter->updateCharacter(2);
+						if (character::currentCharacter->x < room::currentRoom->characterBounds[1])
+							character::currentCharacter->x = room::currentRoom->characterBounds[1];
 						room::currentRoom->checkCollision(2);
 					}
 

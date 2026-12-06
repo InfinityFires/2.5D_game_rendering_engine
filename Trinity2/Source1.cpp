@@ -23,6 +23,7 @@ using namespace std;
 using namespace glm;
 unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShaderS);
 unsigned int getTexture(string texturePath);
+void tick();
 void mouse_callback(GLFWwindow* window, double xpos, double ypos);
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
@@ -51,7 +52,7 @@ const char* fragmentShaderSource = "#version 330 core\n"
 "	FragColor=texture(texture1, TexCoords);\n"
 "}\0";
 unsigned int shaderProgram,viewLoc,modelLoc,projectionLoc,textureLoc;
-float scr_width = 800, scr_height = 800,cameraX=0,cameraY=0,viewDistance=5,currentFrame=0,lastFrame=0,deltaTime=0;
+float characterSpeed=1,scr_width = 800, scr_height = 800, cameraX = 0, cameraY = 0, viewDistance = 5, currentFrame = 0, lastFrame = 0, deltaTime = 0;
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
@@ -169,6 +170,7 @@ public:
 	unsigned int currentTexture;
 	mat4 model;
 	int curDir,frame;
+	bool isWalking;
 	character(float x, float y, float width, float height, const string texturePath)
 	{
 		this->x = x;
@@ -193,6 +195,7 @@ public:
 		timeWalking = 0;
 		curDir = 0;
 		frame = 1;
+		isWalking = false;
 		currentTexture = textures[(curDir * 3) + (frame == 3 ? 1 : frame)];
 		bounds[0] = x + 0.5 * width;
 		bounds[1] = x - 0.5 * width;
@@ -208,7 +211,6 @@ public:
 	{
 		if (dir == curDir)
 		{
-			timeWalking += deltaTime;
 			if ((timeWalking / 0.25) >= 1)
 			{
 				timeWalking = 0;
@@ -220,12 +222,20 @@ public:
 		}
 		else if(dir>=0)
 		{
+			isWalking = true;
 			curDir = dir;
-			frame = 1;
+			if ((timeWalking / 0.25) >= 1)
+			{
+				timeWalking = 0;
+				frame++;
+				if (frame > 3)
+					frame = 0;
+			}
 			currentTexture = textures[(curDir * 3) + ((frame == 3) ? 1 : frame)];
 		}
 		else
 		{
+			isWalking = false;
 			frame = 1;
 			currentTexture = textures[(curDir * 3) + ((frame == 3) ? 1 : frame)];
 		}
@@ -444,6 +454,7 @@ int main()
 		currentFrame = static_cast<float>(glfwGetTime());
 		deltaTime = currentFrame - lastFrame;
 		lastFrame = currentFrame;
+		tick();
 		processInput(window);
 
 		glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
@@ -518,54 +529,47 @@ void processInput(GLFWwindow* window)
 		}
 		else
 		{
-			if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
-			{
-				character::currentCharacter->y += 1 * deltaTime;
-				if (character::currentCharacter->y + 0.5>= room::currentRoom->characterBounds[2])
-				{
-					character::currentCharacter->y = room::currentRoom->characterBounds[2];
-				}
-				character::currentCharacter->updateCharacter(1);
-				room::currentRoom->checkCollision(1);
-				character::currentCharacter->setModels();
-			}
-			if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
-			{
-				character::currentCharacter->y -= 1 * deltaTime;
-				if (character::currentCharacter->y <= room::currentRoom->characterBounds[3])
-				{
-					character::currentCharacter->y = room::currentRoom->characterBounds[3];
-				}
-				character::currentCharacter->updateCharacter(0);
-				room::currentRoom->checkCollision(0);
-				character::currentCharacter->setModels();
-			}
-			if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
-			{
-				character::currentCharacter->x -= 1 * deltaTime;
-				if (character::currentCharacter->x<= room::currentRoom->characterBounds[1])
-				{
-					character::currentCharacter->x = room::currentRoom->characterBounds[1];
-				}
-				character::currentCharacter->updateCharacter(2);
-				room::currentRoom->checkCollision(2);
-				character::currentCharacter->setModels();
-			}
-			if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
-			{
-				character::currentCharacter->x += 1 * deltaTime;
-				character::currentCharacter->updateCharacter(3);
-				if (character::currentCharacter->x>= room::currentRoom->characterBounds[0])
-				{
-					character::currentCharacter->x = room::currentRoom->characterBounds[0];
-				}
-				room::currentRoom->checkCollision(3);
-				character::currentCharacter->setModels();
-			}
-			if (glfwGetKey(window, GLFW_KEY_W) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_S) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_A) == GLFW_RELEASE && glfwGetKey(window, GLFW_KEY_D) == GLFW_RELEASE)
-			{
+			if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS)
+				characterSpeed = 2.5;
+			else
+				characterSpeed = 1;
+			int yMotion = ((glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) - (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS));
+			int xMotion = ((glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) - (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS));
+			if(abs(yMotion)+abs(xMotion)==0)
 				character::currentCharacter->updateCharacter(-1);
+			else
+			{
+				if (yMotion)
+				{
+					character::currentCharacter->y += yMotion * characterSpeed * deltaTime;
+					if (yMotion > 0)
+					{
+						character::currentCharacter->updateCharacter(1);
+						room::currentRoom->checkCollision(1);
+					}
+					else
+					{
+						character::currentCharacter->updateCharacter(0);
+						room::currentRoom->checkCollision(0);
+					}
+				}
+				if (xMotion)
+				{
+					character::currentCharacter->x += xMotion * characterSpeed * deltaTime;
+					if (xMotion > 0)
+					{
+						character::currentCharacter->updateCharacter(3);
+						room::currentRoom->checkCollision(3);
+					}
+					else
+					{
+						character::currentCharacter->updateCharacter(2);
+						room::currentRoom->checkCollision(2);
+					}
+
+				}
 			}
+			character::currentCharacter->setModels();
 		}
 	}
 }
@@ -626,4 +630,9 @@ void updateView()
 	cameraY = visY > room::currentRoom->cameraBounds[2] ? room::currentRoom->cameraBounds[2]: visY < room::currentRoom->cameraBounds[1] ? room::currentRoom->cameraBounds[1]	: visY;
 	view = glm::translate(mat4(1), vec3(-cameraX, -cameraY, -10));
 	glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
+}
+void tick()
+{
+	if (character::currentCharacter->isWalking)
+		character::currentCharacter->timeWalking += deltaTime;
 }

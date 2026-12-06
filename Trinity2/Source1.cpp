@@ -367,6 +367,22 @@ public:
 		cameraBounds[0] = width - viewDistance;
 		cameraBounds[2] = height - viewDistance;
 	}
+	void updateCharacterRenderOrder()
+	{
+		character* temp;
+		for (int i = 0; i < characters.size(); i++)
+		{
+			for (int j = 0; j < characters.size() - 1; j++)
+			{
+				if (characters[j]->y > characters[j + 1]->y)
+				{
+				    temp = characters[j];
+					characters[j] = characters[j + 1];
+					characters[j + 1] = temp;
+				}
+			}
+		}
+	}
 };
 room* room::currentRoom = NULL;
 int main()
@@ -436,7 +452,7 @@ int main()
 	stbi_set_flip_vertically_on_load(true);
 
 	collisionBox::texture = getTexture("collisionBox.png");
-	room room1(5, 5);
+	room room1(10, 10);
 	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png");
 	character christina(0, 0, 2, 3, "Christina"), christina2(5, 5, 2, 3, "Christina");
 	room1.addObject(&hello);
@@ -457,7 +473,7 @@ int main()
 		tick();
 		processInput(window);
 
-		glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+		glClearColor(0.5f, 0.5f, 0.5f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		updateView();
 		room::currentRoom->renderRoom();
@@ -542,6 +558,7 @@ void processInput(GLFWwindow* window)
 				if (yMotion)
 				{
 					character::currentCharacter->y += yMotion * characterSpeed * deltaTime;
+					room::currentRoom->updateCharacterRenderOrder();
 					if (yMotion > 0)
 					{
 						character::currentCharacter->updateCharacter(1);
@@ -594,6 +611,12 @@ void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 {
 	viewDistance -= (float)yoffset;
+	if (viewDistance < 1)
+		viewDistance = 1;
+	else if (viewDistance > room::currentRoom->width)
+		viewDistance = room::currentRoom->width;
+	else if(viewDistance>room::currentRoom->height)
+		viewDistance = room::currentRoom->height;
 	updateProjection();
 }
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)

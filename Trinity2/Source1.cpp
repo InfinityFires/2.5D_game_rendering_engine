@@ -163,7 +163,7 @@ unsigned int collisionBox::texture = NULL;
 class character
 {
 public:
-	float x, y, width, height,timeWalking,bounds[4];
+	float x, y, width, height,timeWalking,bounds[4],stride;
 	string texturePath;
 	static character* currentCharacter;
 	unsigned int textures[12];
@@ -201,6 +201,40 @@ public:
 		bounds[1] = x - 0.5 * width;
 		bounds[2] = y + 0.5 * height;
 		bounds[3] = y - 0.5 * height;
+		stride = 1.5 * width;
+	}
+	character(float x, float y, float width, float height,float stride, const string texturePath)
+	{
+		this->x = x;
+		this->y = y;
+		this->width = width;
+		this->height = height;
+		this->stride = stride;
+		this->texturePath = texturePath;
+		this->textures[0] = getTexture(texturePath + "_up_right.png");
+		this->textures[1] = getTexture(texturePath + "_up.png");
+		this->textures[2] = getTexture(texturePath + "_up_left.png");
+		this->textures[3] = getTexture(texturePath + "_down_right.png");
+		this->textures[4] = getTexture(texturePath + "_down.png");
+		this->textures[5] = getTexture(texturePath + "_down_left.png");
+		this->textures[6] = getTexture(texturePath + "_left_right.png");
+		this->textures[7] = getTexture(texturePath + "_left.png");
+		this->textures[8] = getTexture(texturePath + "_left_left.png");
+		this->textures[9] = getTexture(texturePath + "_right_right.png");
+		this->textures[10] = getTexture(texturePath + "_right.png");
+		this->textures[11] = getTexture(texturePath + "_right_left.png");
+		model = translate(mat4(1.0f), glm::vec3(x, y, y / 100));
+		model = scale(model, vec3(width, height, 1.0f));
+		timeWalking = 0;
+		curDir = 0;
+		frame = 1;
+		isWalking = false;
+		currentTexture = textures[(curDir * 3) + (frame == 3 ? 1 : frame)];
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
+		stride = 1.5 * width;
 	}
 	void setModels()
 	{
@@ -211,7 +245,7 @@ public:
 	{
 		if (dir == curDir)
 		{
-			if ((timeWalking / 0.25) >= 1)
+			if (timeWalking >1.0/(characterSpeed*4*cos(characterSpeed - 1.0)))
 			{
 				timeWalking = 0;
 				frame++;
@@ -224,7 +258,7 @@ public:
 		{
 			isWalking = true;
 			curDir = dir;
-			if ((timeWalking / 0.25) >= 1)
+			if (timeWalking >1.0/(characterSpeed*4*cos(characterSpeed-1.0)))
 			{
 				timeWalking = 0;
 				frame++;
@@ -546,7 +580,7 @@ void processInput(GLFWwindow* window)
 		else
 		{
 			if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS)
-				characterSpeed = 2.5;
+				characterSpeed = 2;
 			else
 				characterSpeed = 1;
 			int yMotion = ((glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) - (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS));
@@ -557,7 +591,7 @@ void processInput(GLFWwindow* window)
 			{
 				if (yMotion)
 				{
-					character::currentCharacter->y += yMotion * characterSpeed * deltaTime;
+					character::currentCharacter->y += yMotion * characterSpeed*character::currentCharacter->stride * deltaTime;
 					room::currentRoom->updateCharacterRenderOrder();
 					if (yMotion > 0)
 					{
@@ -576,7 +610,7 @@ void processInput(GLFWwindow* window)
 				}
 				if (xMotion)
 				{
-					character::currentCharacter->x += xMotion * characterSpeed * deltaTime;
+					character::currentCharacter->x += xMotion * characterSpeed * character::currentCharacter->stride * deltaTime;
 					if (xMotion > 0)
 					{
 						character::currentCharacter->updateCharacter(3);

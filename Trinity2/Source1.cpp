@@ -598,7 +598,7 @@ int main()
 	room::currentRoom->changeCharacter();
 	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
-
+	std::string m,n,o,p;
 	while(!glfwWindowShouldClose(window))
 	{
 		//system("cls");
@@ -617,7 +617,14 @@ int main()
 		{
 			glUseProgram(textShaderProgram);
 			glBindVertexArray(VAOTEXT);
-			RenderText("meow", 200.0, 200.0, 1.0, glm::vec3(1.0, 1.0, 1.0));
+			m = "Character Position: (" + std::to_string(character::currentCharacter->x) + "," + std::to_string(character::currentCharacter->y) + ")";
+			n = "Character Frame: " + std::to_string(character::currentCharacter->frame) + " Direction: " + std::to_string(character::currentCharacter->curDir) + " Walking: " + std::to_string(character::currentCharacter->isWalking);
+			o = "Camera Position: (" + std::to_string(cameraX) + "," + std::to_string(cameraY) + ")";
+			p = "View Distance: " + std::to_string(viewDistance);
+			RenderText(m, 0.0, 700.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(n, 0.0, 650.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(o, 0.0, 600.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(p, 0.0, 550.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			glUseProgram(shaderProgram);
 		}
 		glfwSwapBuffers(window);

@@ -39,6 +39,30 @@ struct Character {
 	unsigned int Advance;    // Offset to advance to next glyph
 };
 std::map<char, Character> Characters;
+const char* frameBufferVertexShaderSource = "#version 330 core\n"
+"layout(location = 0) in vec2 aPos;\n"
+"layout(location = 1) in vec2 aTexCoords;\n"
+
+"out vec2 TexCoords;\n"
+
+"void main()\n"
+"{\n"
+"gl_Position = vec4(aPos.x, aPos.y, 0.0, 1.0);\n"
+"TexCoords = aTexCoords;\n"
+"}\0";
+const char* frameBufferFragmentShaderSource = "#version 330 core\n"
+"out vec4 FragColor;\n"
+"in vec2 TexCoords;\n"
+"uniform sampler2D frameBufferTexture;\n"
+"uniform float fade;\n"
+"void main()\n"
+"{\n"
+"vec4 tex= texture(frameBufferTexture, TexCoords);\n"
+"tex.r = tex.r - fade;\n"
+"tex.g = tex.g - fade;\n"
+"tex.b = tex.b - fade;\n"
+"FragColor = tex;\n"
+"}\0";
 const char* textVertexShaderSource =
 "#version 330 core\n"
 "layout(location = 0) in vec4 vertex; \n"
@@ -80,12 +104,12 @@ const char* fragmentShaderSource = "#version 330 core\n"
 "{\n"
 "	FragColor=texture(texture1, TexCoords);\n"
 "}\0";
-unsigned int shaderProgram,viewLoc,modelLoc,projectionLoc,textureLoc,textColourLoc,textProjectionLoc,textShaderProgram;
+unsigned int fadeLoc,frameBufferProgram,shaderProgram,viewLoc,modelLoc,projectionLoc,textureLoc,textColourLoc,textProjectionLoc,textShaderProgram;
 float characterSpeed=1,scr_width = 800, scr_height = 800, cameraX = 0, cameraY = 0, viewDistance = 5, currentFrame = 0, lastFrame = 0, deltaTime = 0;
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
-bool debugScreenVisible = false;
+bool debugScreenVisible = false,transitionFlag=false;
 class cooldown
 {
 public:
@@ -117,6 +141,20 @@ public:
 	void resetCooldown()
 	{
 		current = 0;
+		for (int i = 0; i < doneCooldowns.size(); i++)
+		{
+			if (doneCooldowns[i] == this)
+			{
+				cooldowns.push_back(this);
+				doneCooldowns.erase(doneCooldowns.begin() + i);
+				break;
+			}
+		}
+		done = false;
+	}
+	void resetCooldown(int x)
+	{
+		current = x;
 		for (int i = 0; i < doneCooldowns.size(); i++)
 		{
 			if (doneCooldowns[i] == this)
@@ -450,6 +488,47 @@ public:
 	}
 };
 room* room::currentRoom = NULL;
+class roomTriggerBox
+{
+public:
+	float x, y, width, height, bounds[4];
+	mat4 model;
+	room* nextRoom;
+	static float transitionTime;
+	static bool transition2;
+	roomTriggerBox(float x, float y, float width, float height)
+	{
+		this->x = x;
+		this->y = y;
+		this->width = width;
+		this->height = height;
+		model = translate(mat4(1.0f), glm::vec3(x, y, 2));
+		model = scale(model, vec3(width, height, 1.0f));
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
+	}
+	void changeRoom()
+	{
+		inputCooldown.resetCooldown(-1);
+		transitionFlag = true;
+	}
+	static void transition()
+	{
+		if (transitionFlag)
+		{
+			if (transition2)
+			{
+				
+			}
+			else
+			{
+				
+			}
+		}
+	}
+};
 int main()
 {
 	glfwInit();
@@ -481,6 +560,7 @@ int main()
 	}
 	shaderProgram = createShaderPrg(vertexShaderSource, fragmentShaderSource);
 	textShaderProgram = createShaderPrg(textVertexShaderSource, textFragmentShaderSource);
+	frameBufferProgram = createShaderPrg(frameBufferVertexShaderSource, frameBufferFragmentShaderSource);
 	glUseProgram(shaderProgram);
 	float vertices[] =
 	{
@@ -490,6 +570,15 @@ int main()
 		0.5f,0.5f,1.0f, 1.0f, 
 		0.5f,-0.5f,1.0f, 0.0f,
 		-0.5f,-0.5f,0.0f, 0.0f,
+	};
+	float vertices2[] =
+	{
+		-1.0f,-1.0f,0.0f, 0.0f,
+		-1.0f,1.0f,0.0f, 1.0f,
+		1.0f,1.0f, 1.0f, 1.0f,
+		1.0f,1.0f,1.0f, 1.0f,
+		1.0f,-1.0f,1.0f, 0.0f,
+		-1.0f,-1.0f,0.0f, 0.0f,
 	};
 
 	unsigned int VBO, VAO;
@@ -512,12 +601,26 @@ int main()
 	glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 6 * 4, NULL, GL_DYNAMIC_DRAW);
 	glEnableVertexAttribArray(0);
 	glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(float), 0);
+
+	unsigned int frameBufferVAO, frameBufferVBO;
+	glGenVertexArrays(1, &frameBufferVAO);
+	glGenBuffers(1, &frameBufferVBO);
+	glBindVertexArray(frameBufferVAO);
+	glBindBuffer(GL_ARRAY_BUFFER, frameBufferVBO);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices2), vertices2, GL_STATIC_DRAW);
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), 0);
+	glEnableVertexAttribArray(1);
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
 	glBindVertexArray(0);
 
 	glUseProgram(textShaderProgram);
 	textColourLoc = glGetUniformLocation(textShaderProgram, "textColor");
 	textProjectionLoc = glGetUniformLocation(textShaderProgram, "projection");
 	glUniformMatrix4fv(textProjectionLoc, 1, GL_FALSE, glm::value_ptr(ortho(0.0f, 800.0f, 0.0f, 800.0f)));
+
+	glUseProgram(frameBufferProgram);
+	fadeLoc= glGetUniformLocation(frameBufferProgram, "fade");
 
 	glUseProgram(shaderProgram);
 	viewLoc = glGetUniformLocation(shaderProgram, "view");
@@ -531,6 +634,29 @@ int main()
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glEnable(GL_MULTISAMPLE);
+
+	unsigned int framebuffer;
+	glGenFramebuffers(1, &framebuffer);
+	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+
+	unsigned int textureColorbuffer;
+	glGenTextures(1, &textureColorbuffer);
+	glBindTexture(GL_TEXTURE_2D, textureColorbuffer);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 800, 800, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textureColorbuffer, 0);
+
+	unsigned int rbo;
+	glGenRenderbuffers(1, &rbo);
+	glBindRenderbuffer(GL_RENDERBUFFER, rbo);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, 800, 800);
+
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rbo);
+
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+		std::cout << "ERROR::FRAMEBUFFER:: Framebuffer is not complete!" << std::endl;
 
 	stbi_set_flip_vertically_on_load(true);
 
@@ -607,9 +733,12 @@ int main()
 		lastFrame = currentFrame;
 		tick();
 		processInput(window);
+		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
 		glClearColor(0.5f, 0.5f, 0.5f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glEnable(GL_DEPTH_TEST);
 		updateView();
+		glUseProgram(shaderProgram);
 		glBindVertexArray(VAO);
 		room::currentRoom->renderRoom();
 		room::currentRoom->renderCollisionBoxes();
@@ -625,8 +754,16 @@ int main()
 			RenderText(n, 0.0, 650.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(o, 0.0, 600.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(p, 0.0, 550.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			glUseProgram(shaderProgram);
 		}
+		glBindFramebuffer(GL_FRAMEBUFFER, 0); // back to default
+		glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glUseProgram(frameBufferProgram);
+		//test for fade effect
+		glBindVertexArray(frameBufferVAO);
+		glDisable(GL_DEPTH_TEST);
+		glBindTexture(GL_TEXTURE_2D, textureColorbuffer);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
 		glfwSwapBuffers(window);
 		glfwPollEvents();
 		cooldown::updateCooldowns();

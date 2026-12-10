@@ -355,19 +355,45 @@ public:
 	}
 };
 character* character::currentCharacter = NULL;
+class roomTriggerBox
+{
+public:
+	float x, y, width, height, bounds[4];
+	mat4 model;
+	roomTriggerBox(float x, float y, float width, float height)
+	{
+		this->x = x;
+		this->y = y;
+		this->width = width;
+		this->height = height;
+		model = translate(mat4(1.0f), glm::vec3(x, y, 2));
+		model = scale(model, vec3(width, height, 1.0f));
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
+	}
+};
 class room
 {
 public:
-	float height, width,characterBounds[4],cameraBounds[3];
+	float height, width, characterBounds[4], cameraBounds[3], originX, originY;
 	static room* currentRoom;
+	static int nextRoomNumber;
+	static float transitionTime;
+	static bool transition2;
 	vector<object2D*> objects;
 	vector<character*> characters;
 	vector<collisionBox*> collisionBoxes;
+	vector<room*> nextRooms;
+	vector<roomTriggerBox*> triggerBoxes;
 	int curCharacter;
-	room(float height, float width)
+	room(float height, float width, float originX, float originY)
 	{
 		this->height = height;
 		this->width = width;
+		this->originX = originX;
+		this->originY = originY;
 		curCharacter = 0;
 		for (int i = 0;i < 4;i++)
 			characterBounds[i] = 0;
@@ -406,6 +432,11 @@ public:
 	void addCollisionBox(collisionBox* collBox)
 	{
 		collisionBoxes.push_back(collBox);
+	}
+	void addTriggerBox(roomTriggerBox* triggerBox, room* nextRoom)
+	{
+		triggerBoxes.push_back(triggerBox);
+		nextRooms.push_back(nextRoom);
 	}
 	void renderRoom()
 	{
@@ -450,6 +481,15 @@ public:
 					}
 				}
 		}
+		for (int i = 0; i < triggerBoxes.size(); i++)
+		{
+			if (charObj->bounds[0] > triggerBoxes[i]->bounds[1] && charObj->bounds[1]<triggerBoxes[i]->bounds[0] && charObj->bounds[2]>triggerBoxes[i]->bounds[3] && charObj->bounds[3] < triggerBoxes[i]->bounds[2])
+			{
+				inputCooldown.resetCooldown(-2);
+				transitionFlag = true;
+				nextRoomNumber = i;
+			}
+		}
 	}
 	void changeCharacter()
 	{
@@ -486,49 +526,45 @@ public:
 			}
 		}
 	}
-};
-room* room::currentRoom = NULL;
-class roomTriggerBox
-{
-public:
-	float x, y, width, height, bounds[4];
-	mat4 model;
-	room* nextRoom;
-	static float transitionTime;
-	static bool transition2;
-	roomTriggerBox(float x, float y, float width, float height)
+	void transition()
 	{
-		this->x = x;
-		this->y = y;
-		this->width = width;
-		this->height = height;
-		model = translate(mat4(1.0f), glm::vec3(x, y, 2));
-		model = scale(model, vec3(width, height, 1.0f));
-		bounds[0] = x + 0.5 * width;
-		bounds[1] = x - 0.5 * width;
-		bounds[2] = y + 0.5 * height;
-		bounds[3] = y - 0.5 * height;
-	}
-	void changeRoom()
-	{
-		inputCooldown.resetCooldown(-1);
-		transitionFlag = true;
-	}
-	static void transition()
-	{
-		if (transitionFlag)
+		if (transition2)
 		{
-			if (transition2)
+			transitionTime -= deltaTime;
+			if (transitionTime <= 0)
 			{
-				
+				transition2 = false;
+				transitionTime = 0;
+				transitionFlag = false;
 			}
-			else
+			glUseProgram(frameBufferProgram);
+			glUniform1f(fadeLoc, transitionTime * (2.0f));
+		}
+		else
+		{
+			transitionTime += deltaTime;
+			if (transitionTime >= 0.5)
 			{
-				
+				transition2 = true;
+				transitionTime = 0.5;
+				character* temp;
+				temp = character::currentCharacter;
+				room::currentRoom = nextRooms[nextRoomNumber];
+				room::currentRoom->addCharacter(temp);
+				room::currentRoom->changeCharacter();
+				character::currentCharacter->x = room::currentRoom->originX;
+				character::currentCharacter->y = room::currentRoom->originY;
+				room::currentRoom->updateCameraBounds();
 			}
+			glUseProgram(frameBufferProgram);
+			glUniform1f(fadeLoc, transitionTime * (2.0f));
 		}
 	}
 };
+room* room::currentRoom = NULL;
+bool room::transition2 = false;
+int room::nextRoomNumber = 0;
+float room::transitionTime = 0;
 int main()
 {
 	glfwInit();
@@ -713,13 +749,19 @@ int main()
 	}
 
 	collisionBox::texture = getTexture("collisionBox.png");
-	room room1(10, 10);
-	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png");
+	room room1(10, 10, 3, 3),room2(20,20, 5, 5);
+	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png"),door(10, 10, 1, 1, 1, "InfinityFires.png");
 	character christina(0, 0, 2, 3, "Christina"), christina2(5, 5, 2, 3, "Christina");
+	roomTriggerBox testTriggerBox(10, 10, 1, 1);
 	room1.addObject(&hello);
 	room1.addObject(&meow,true);
 	room1.addCharacter(&christina);
 	room1.addCharacter(&christina2);
+	room1.addObject(&door);
+	room2.addObject(&door);
+	room2.addObject(&hello);
+	room1.addTriggerBox(&testTriggerBox, &room2);
+	room2.addTriggerBox(&testTriggerBox, &room1);
 	room::currentRoom = &room1;
 	room::currentRoom->changeCharacter();
 	updateProjection();
@@ -727,12 +769,9 @@ int main()
 	std::string m,n,o,p;
 	while(!glfwWindowShouldClose(window))
 	{
-		//system("cls");
 		currentFrame = static_cast<float>(glfwGetTime());
 		deltaTime = currentFrame - lastFrame;
 		lastFrame = currentFrame;
-		tick();
-		processInput(window);
 		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
 		glClearColor(0.5f, 0.5f, 0.5f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -755,19 +794,24 @@ int main()
 			RenderText(o, 0.0, 600.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(p, 0.0, 550.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 		}
-		glBindFramebuffer(GL_FRAMEBUFFER, 0); // back to default
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT);
 		glUseProgram(frameBufferProgram);
-		//test for fade effect
 		glBindVertexArray(frameBufferVAO);
 		glDisable(GL_DEPTH_TEST);
 		glBindTexture(GL_TEXTURE_2D, textureColorbuffer);
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 		glfwSwapBuffers(window);
-		glfwPollEvents();
+		tick();
 		cooldown::updateCooldowns();
-		//cout << "timeWalking: " << christina.timeWalking << " frame: " << christina.frame << " currentTexture: " << christina.currentTexture << endl;
+		if(transitionFlag)
+		{
+			room::currentRoom->transition();
+			continue;
+		}
+		processInput(window);
+		glfwPollEvents();
 	}
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO);

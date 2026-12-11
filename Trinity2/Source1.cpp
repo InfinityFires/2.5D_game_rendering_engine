@@ -58,9 +58,9 @@ const char* frameBufferFragmentShaderSource = "#version 330 core\n"
 "void main()\n"
 "{\n"
 "vec4 tex= texture(frameBufferTexture, TexCoords);\n"
-"tex.r = tex.r - fade;\n"
-"tex.g = tex.g - fade;\n"
-"tex.b = tex.b - fade;\n"
+"tex.r = tex.r * fade;\n"
+"tex.g = tex.g * fade;\n"
+"tex.b = tex.b * fade;\n"
 "FragColor = tex;\n"
 "}\0";
 const char* textVertexShaderSource =
@@ -485,7 +485,7 @@ public:
 		{
 			if (charObj->bounds[0] > triggerBoxes[i]->bounds[1] && charObj->bounds[1]<triggerBoxes[i]->bounds[0] && charObj->bounds[2]>triggerBoxes[i]->bounds[3] && charObj->bounds[3] < triggerBoxes[i]->bounds[2])
 			{
-				inputCooldown.resetCooldown(-2);
+				inputCooldown.resetCooldown(-0.7);
 				transitionFlag = true;
 				nextRoomNumber = i;
 			}
@@ -493,12 +493,12 @@ public:
 	}
 	void changeCharacter()
 	{
-		character::currentCharacter = characters[curCharacter];
 		curCharacter++;
 		if (curCharacter >= characters.size())
 		{
 			curCharacter = 0;
 		}
+		character::currentCharacter = characters[curCharacter];
 		characterBounds[0] = width -  0.5 * character::currentCharacter->width;
 		characterBounds[1] = 0.5 * character::currentCharacter->width;
 		characterBounds[2] = height - 0.5 * character::currentCharacter->height;
@@ -537,8 +537,7 @@ public:
 				transitionTime = 0;
 				transitionFlag = false;
 			}
-			glUseProgram(frameBufferProgram);
-			glUniform1f(fadeLoc, transitionTime * (2.0f));
+			glUniform1f(fadeLoc, 1.0f - transitionTime * 2.0f);
 		}
 		else
 		{
@@ -549,15 +548,22 @@ public:
 				transitionTime = 0.5;
 				character* temp;
 				temp = character::currentCharacter;
+				room::currentRoom->characters.erase(room::currentRoom->characters.begin() + room::currentRoom->curCharacter);
 				room::currentRoom = nextRooms[nextRoomNumber];
 				room::currentRoom->addCharacter(temp);
 				room::currentRoom->changeCharacter();
 				character::currentCharacter->x = room::currentRoom->originX;
 				character::currentCharacter->y = room::currentRoom->originY;
+				character::currentCharacter->setModels();
 				room::currentRoom->updateCameraBounds();
+				if (viewDistance < 1)
+					viewDistance = 1;
+				else if (viewDistance > room::currentRoom->width)
+					viewDistance = room::currentRoom->width;
+				else if (viewDistance > room::currentRoom->height)
+					viewDistance = room::currentRoom->height;
 			}
-			glUseProgram(frameBufferProgram);
-			glUniform1f(fadeLoc, transitionTime * (2.0f));
+			glUniform1f(fadeLoc, 1.0f - transitionTime * 2.0f);
 		}
 	}
 };
@@ -657,6 +663,7 @@ int main()
 
 	glUseProgram(frameBufferProgram);
 	fadeLoc= glGetUniformLocation(frameBufferProgram, "fade");
+	glUniform1f(fadeLoc, 1.0f);
 
 	glUseProgram(shaderProgram);
 	viewLoc = glGetUniformLocation(shaderProgram, "view");
@@ -756,17 +763,18 @@ int main()
 	room1.addObject(&hello);
 	room1.addObject(&meow,true);
 	room1.addCharacter(&christina);
+	room::currentRoom = &room1;
+	room::currentRoom->changeCharacter();
 	room1.addCharacter(&christina2);
 	room1.addObject(&door);
 	room2.addObject(&door);
 	room2.addObject(&hello);
 	room1.addTriggerBox(&testTriggerBox, &room2);
 	room2.addTriggerBox(&testTriggerBox, &room1);
-	room::currentRoom = &room1;
-	room::currentRoom->changeCharacter();
 	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 	std::string m,n,o,p;
+	glBindBuffer(GL_ARRAY_BUFFER, VBOTEXT);
 	while(!glfwWindowShouldClose(window))
 	{
 		currentFrame = static_cast<float>(glfwGetTime());
@@ -777,8 +785,6 @@ int main()
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		glEnable(GL_DEPTH_TEST);
 		updateView();
-		glUseProgram(shaderProgram);
-		glBindVertexArray(VAO);
 		room::currentRoom->renderRoom();
 		room::currentRoom->renderCollisionBoxes();
 		if(debugScreenVisible)
@@ -794,24 +800,25 @@ int main()
 			RenderText(o, 0.0, 600.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(p, 0.0, 550.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 		}
+		glUseProgram(frameBufferProgram);
+		glBindVertexArray(frameBufferVAO);
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT);
-		glUseProgram(frameBufferProgram);
-		glBindVertexArray(frameBufferVAO);
 		glDisable(GL_DEPTH_TEST);
 		glBindTexture(GL_TEXTURE_2D, textureColorbuffer);
 		glDrawArrays(GL_TRIANGLES, 0, 6);
-		glfwSwapBuffers(window);
-		tick();
-		cooldown::updateCooldowns();
-		if(transitionFlag)
+		if (transitionFlag)
 		{
 			room::currentRoom->transition();
-			continue;
 		}
+		glfwSwapBuffers(window);
+		glUseProgram(shaderProgram);
+		glBindVertexArray(VAO);
+		tick();
 		processInput(window);
 		glfwPollEvents();
+		cooldown::updateCooldowns();
 	}
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO);

@@ -549,8 +549,10 @@ public:
 				character* temp;
 				temp = character::currentCharacter;
 				room::currentRoom->characters.erase(room::currentRoom->characters.begin() + room::currentRoom->curCharacter);
-				room::currentRoom = nextRooms[nextRoomNumber];
+				room::currentRoom->curCharacter = 0;
+				room::currentRoom = room::currentRoom->nextRooms[room::currentRoom->nextRoomNumber];
 				room::currentRoom->addCharacter(temp);
+				room::currentRoom->curCharacter = room::currentRoom->characters.size() - 2;
 				room::currentRoom->changeCharacter();
 				character::currentCharacter->x = room::currentRoom->originX;
 				character::currentCharacter->y = room::currentRoom->originY;
@@ -562,6 +564,10 @@ public:
 					viewDistance = room::currentRoom->width;
 				else if (viewDistance > room::currentRoom->height)
 					viewDistance = room::currentRoom->height;
+				glUseProgram(shaderProgram);
+				updateProjection();
+				updateView();
+				glUseProgram(frameBufferProgram);
 			}
 			glUniform1f(fadeLoc, 1.0f - transitionTime * 2.0f);
 		}
@@ -754,7 +760,6 @@ int main()
 		};
 		Characters.insert(std::pair<char, Character>(c, character));
 	}
-
 	collisionBox::texture = getTexture("collisionBox.png");
 	room room1(10, 10, 3, 3),room2(20,20, 5, 5);
 	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png"),door(10, 10, 1, 1, 1, "InfinityFires.png");

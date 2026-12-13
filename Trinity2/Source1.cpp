@@ -232,7 +232,10 @@ unsigned int collisionBox::texture = NULL;
 class character
 {
 public:
-	float x, y, width, height,timeWalking,bounds[4],stride;
+	int characterNumber;
+	static int totalCharacters;
+	string characterName;
+	float x, y, z, width, height, timeWalking, bounds[4], stride;
 	string texturePath;
 	static character* currentCharacter;
 	unsigned int textures[12];
@@ -240,13 +243,14 @@ public:
 	mat4 model;
 	int curDir,frame;
 	bool isWalking;
-	character(float x, float y, float width, float height, const string texturePath)
+	character(float x, float y, float width, float height, const string texturePath, const string characterName)
 	{
 		this->x = x;
 		this->y = y;
 		this->width = width;
 		this->height = height;
 		this->texturePath = texturePath;
+		this->characterName = characterName;
 		this->textures[0] = getTexture(texturePath + "_up_right.png");
 		this->textures[1] = getTexture(texturePath + "_up.png");
 		this->textures[2] = getTexture(texturePath + "_up_left.png");
@@ -259,7 +263,8 @@ public:
 		this->textures[9] = getTexture(texturePath + "_right_right.png");
 		this->textures[10] = getTexture(texturePath + "_right.png");
 		this->textures[11] = getTexture(texturePath + "_right_left.png");
-		model = translate(mat4(1.0f), glm::vec3(x, y, y/100));
+		z = y + x / 1000;
+		model = translate(mat4(1.0f), glm::vec3(x, y, z));
 		model = scale(model, vec3(width, height, 1.0f));
 		timeWalking = 0;
 		curDir = 0;
@@ -271,8 +276,9 @@ public:
 		bounds[2] = y + 0.5 * height;
 		bounds[3] = y - 0.5 * height;
 		stride = 1.5 * width;
+		characterNumber = ++totalCharacters;
 	}
-	character(float x, float y, float width, float height,float stride, const string texturePath)
+	character(float x, float y, float width, float height,float stride, const string texturePath, const string characterName)
 	{
 		this->x = x;
 		this->y = y;
@@ -280,6 +286,7 @@ public:
 		this->height = height;
 		this->stride = stride;
 		this->texturePath = texturePath;
+		this->characterName = characterName;
 		this->textures[0] = getTexture(texturePath + "_up_right.png");
 		this->textures[1] = getTexture(texturePath + "_up.png");
 		this->textures[2] = getTexture(texturePath + "_up_left.png");
@@ -292,7 +299,8 @@ public:
 		this->textures[9] = getTexture(texturePath + "_right_right.png");
 		this->textures[10] = getTexture(texturePath + "_right.png");
 		this->textures[11] = getTexture(texturePath + "_right_left.png");
-		model = translate(mat4(1.0f), glm::vec3(x, y, y / 100));
+		z = y + x / 1000;
+		model = translate(mat4(1.0f), glm::vec3(x, y, z));
 		model = scale(model, vec3(width, height, 1.0f));
 		timeWalking = 0;
 		curDir = 0;
@@ -304,10 +312,12 @@ public:
 		bounds[2] = y + 0.5 * height;
 		bounds[3] = y - 0.5 * height;
 		stride = 1.5 * width;
+		characterNumber = ++totalCharacters;
 	}
 	void setModels()
 	{
-		model = translate(mat4(1.0f), glm::vec3(x, y, y / 100));
+		z= z = y + x / 1000;
+		model = translate(mat4(1.0f), glm::vec3(x, y, z));
 		model = scale(model, vec3(width, height, 1.0f));
 	}
 	void updateCharacter(int dir)
@@ -355,6 +365,7 @@ public:
 	}
 };
 character* character::currentCharacter = NULL;
+int character::totalCharacters = 0;
 class roomTriggerBox
 {
 public:
@@ -377,6 +388,8 @@ public:
 class room
 {
 public:
+	static int totalRooms;
+	int roomNumber;
 	float height, width, characterBounds[4], cameraBounds[3], originX, originY;
 	static room* currentRoom;
 	static int nextRoomNumber;
@@ -385,6 +398,7 @@ public:
 	vector<object2D*> objects;
 	vector<character*> characters;
 	vector<collisionBox*> collisionBoxes;
+	vector<glm::vec2> nextPositions;
 	vector<room*> nextRooms;
 	vector<roomTriggerBox*> triggerBoxes;
 	int curCharacter;
@@ -400,6 +414,7 @@ public:
 		cameraBounds[1] = viewDistance / 2;
 		cameraBounds[0] = width - viewDistance / 2;
 		cameraBounds[2] = height - viewDistance / 2;
+		roomNumber =++totalRooms;
 	}
 	room(float height, float width, vector<object2D*> objects, vector<character*> characters)
 	{
@@ -411,6 +426,7 @@ public:
 		cameraBounds[1] = 0;
 		cameraBounds[0] = width - viewDistance;
 		cameraBounds[2] = height - viewDistance;
+		roomNumber = ++totalRooms;
 	}
 	void addObject(object2D* obj)
 	{
@@ -433,10 +449,11 @@ public:
 	{
 		collisionBoxes.push_back(collBox);
 	}
-	void addTriggerBox(roomTriggerBox* triggerBox, room* nextRoom)
+	void addTriggerBox(roomTriggerBox* triggerBox, room* nextRoom,float x,float y)
 	{
 		triggerBoxes.push_back(triggerBox);
 		nextRooms.push_back(nextRoom);
+		nextPositions.push_back(vec2(x,y));
 	}
 	void renderRoom()
 	{
@@ -517,8 +534,16 @@ public:
 		{
 			for (int j = 0; j < characters.size() - 1; j++)
 			{
-				if (characters[j]->y > characters[j + 1]->y)
+				if (characters[j]->z > characters[j + 1]->z)
 				{
+					if (characters[j] == character::currentCharacter)
+					{
+						curCharacter++;
+					}
+					else if (characters[j + 1] == character::currentCharacter)
+					{
+						curCharacter--;
+					}
 				    temp = characters[j];
 					characters[j] = characters[j + 1];
 					characters[j + 1] = temp;
@@ -554,8 +579,10 @@ public:
 				room::currentRoom->addCharacter(temp);
 				room::currentRoom->curCharacter = room::currentRoom->characters.size() - 2;
 				room::currentRoom->changeCharacter();
-				character::currentCharacter->x = room::currentRoom->originX;
-				character::currentCharacter->y = room::currentRoom->originY;
+				glm::vec2 a;
+				a = nextPositions[nextRoomNumber];
+				character::currentCharacter->x = a.x;
+				character::currentCharacter->y = a.y;
 				character::currentCharacter->setModels();
 				room::currentRoom->updateCameraBounds();
 				if (viewDistance < 1)
@@ -577,6 +604,7 @@ room* room::currentRoom = NULL;
 bool room::transition2 = false;
 int room::nextRoomNumber = 0;
 float room::transitionTime = 0;
+int room::totalRooms = 0;
 int main()
 {
 	glfwInit();
@@ -763,7 +791,7 @@ int main()
 	collisionBox::texture = getTexture("collisionBox.png");
 	room room1(10, 10, 3, 3),room2(20,20, 5, 5);
 	object2D hello(0.5, 0.5, 1, 1, 1,"InfinityFires.png"),meow(5,5,2,2,0.5, "InfinityFires.png"),door(10, 10, 1, 1, 1, "InfinityFires.png");
-	character christina(0, 0, 2, 3, "Christina"), christina2(5, 5, 2, 3, "Christina");
+	character christina(0, 0, 2, 3, "Christina","Christina"), christina2(5, 5, 2, 3, "Christina","Christina2");
 	roomTriggerBox testTriggerBox(10, 10, 1, 1);
 	room1.addObject(&hello);
 	room1.addObject(&meow,true);
@@ -774,11 +802,11 @@ int main()
 	room1.addObject(&door);
 	room2.addObject(&door);
 	room2.addObject(&hello);
-	room1.addTriggerBox(&testTriggerBox, &room2);
-	room2.addTriggerBox(&testTriggerBox, &room1);
+	room1.addTriggerBox(&testTriggerBox, &room2, 8, 8);	
+	room2.addTriggerBox(&testTriggerBox, &room1, 8, 8);
 	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
-	std::string m,n,o,p;
+	std::string m,n,o,p,q,currentCHARACTER;
 	glBindBuffer(GL_ARRAY_BUFFER, VBOTEXT);
 	while(!glfwWindowShouldClose(window))
 	{
@@ -800,10 +828,18 @@ int main()
 			n = "Character Frame: " + std::to_string(character::currentCharacter->frame) + " Direction: " + std::to_string(character::currentCharacter->curDir) + " Walking: " + std::to_string(character::currentCharacter->isWalking);
 			o = "Camera Position: (" + std::to_string(cameraX) + "," + std::to_string(cameraY) + ")";
 			p = "View Distance: " + std::to_string(viewDistance);
-			RenderText(m, 0.0, 700.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(n, 0.0, 650.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(o, 0.0, 600.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(p, 0.0, 550.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			q = "Room Characters:";
+			for (int i = 0; i < room::currentRoom->characters.size(); i++)
+			{
+				q += " (" + std::to_string(room::currentRoom->characters[i]->characterNumber) + "," + room::currentRoom->characters[i]->characterName + ")";
+			}
+			currentCHARACTER = "Current Character: (" + std::to_string(character::currentCharacter->characterNumber) + "," + character::currentCharacter->characterName + ")"+" "+std::to_string(room::currentRoom->curCharacter);
+			RenderText(m, 0.0, 775.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(n, 0.0, 750.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(o, 0.0, 725.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(p, 0.0, 700.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(q, 0.0, 675.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(currentCHARACTER, 0.0, 650.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 		}
 		glUseProgram(frameBufferProgram);
 		glBindVertexArray(frameBufferVAO);

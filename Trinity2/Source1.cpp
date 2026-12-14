@@ -109,7 +109,7 @@ float characterSpeed=1,scr_width = 800, scr_height = 800, cameraX = 0, cameraY =
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
-bool debugScreenVisible = false,transitionFlag=false;
+bool debugScreenVisible = false,transitionFlag=false,cameraLock=false;
 class cooldown
 {
 public:
@@ -172,6 +172,7 @@ vector<cooldown*> cooldown::doneCooldowns = {};
 cooldown characterSwapCooldown(0.5);
 cooldown inputCooldown(0.1);
 cooldown debugScreenCooldown(0.2);
+cooldown cameraLockCooldown(0.2);
 class object2D
 {
 public:
@@ -806,7 +807,7 @@ int main()
 	room2.addTriggerBox(&testTriggerBox, &room1, 8, 8);
 	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
-	std::string m,n,o,p,q,currentCHARACTER;
+	std::string m,n,o,p,q,currentCHARACTER,cameraLockStatus;
 	glBindBuffer(GL_ARRAY_BUFFER, VBOTEXT);
 	while(!glfwWindowShouldClose(window))
 	{
@@ -834,12 +835,14 @@ int main()
 				q += " (" + std::to_string(room::currentRoom->characters[i]->characterNumber) + "," + room::currentRoom->characters[i]->characterName + ")";
 			}
 			currentCHARACTER = "Current Character: (" + std::to_string(character::currentCharacter->characterNumber) + "," + character::currentCharacter->characterName + ")"+" "+std::to_string(room::currentRoom->curCharacter);
+			cameraLockStatus = "Camera Lock: " + std::to_string(cameraLock);
 			RenderText(m, 0.0, 775.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(n, 0.0, 750.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(o, 0.0, 725.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(p, 0.0, 700.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(q, 0.0, 675.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(currentCHARACTER, 0.0, 650.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(cameraLockStatus, 0.0, 625.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 		}
 		glUseProgram(frameBufferProgram);
 		glBindVertexArray(frameBufferVAO);
@@ -903,9 +906,9 @@ unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShad
 }
 void updateProjection()
 {
-	room::currentRoom->updateCameraBounds();
-	projection = glm::ortho(0.0f, viewDistance, 0.0f, viewDistance, 0.1f, 100.0f);
-	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
+		room::currentRoom->updateCameraBounds();
+		projection = glm::ortho(0.0f, viewDistance, 0.0f, viewDistance, 0.1f, 100.0f);
+		glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 }
 void processInput(GLFWwindow* window)
 {
@@ -926,6 +929,11 @@ void processInput(GLFWwindow* window)
 			debugScreenVisible = !debugScreenVisible;
 			debugScreenCooldown.resetCooldown();
 		}
+		else if (glfwGetKey(window, GLFW_KEY_F4) == GLFW_PRESS && cameraLockCooldown.done)
+		{
+			cameraLock = !cameraLock;
+			cameraLockCooldown.resetCooldown();
+		}
 		else
 		{
 			if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS)
@@ -941,13 +949,13 @@ void processInput(GLFWwindow* window)
 				if (yMotion)
 				{
 					character::currentCharacter->y += yMotion * characterSpeed*character::currentCharacter->stride * deltaTime;
-					room::currentRoom->updateCharacterRenderOrder();
 					if (yMotion > 0)
 					{
 						character::currentCharacter->updateCharacter(1);
 						if (character::currentCharacter->y > room::currentRoom->characterBounds[2])
 							character::currentCharacter->y = room::currentRoom->characterBounds[2];
 						room::currentRoom->checkCollision(1);
+						room::currentRoom->updateCharacterRenderOrder();
 					}
 					else
 					{
@@ -955,6 +963,7 @@ void processInput(GLFWwindow* window)
 						if (character::currentCharacter->y < room::currentRoom->characterBounds[3])
 							character::currentCharacter->y = room::currentRoom->characterBounds[3];
 						room::currentRoom->checkCollision(0);
+						room::currentRoom->updateCharacterRenderOrder();
 					}
 				}
 				if (xMotion)
@@ -966,6 +975,7 @@ void processInput(GLFWwindow* window)
 						if (character::currentCharacter->x > room::currentRoom->characterBounds[0])
 							character::currentCharacter->x = room::currentRoom->characterBounds[0];
 						room::currentRoom->checkCollision(3);
+						room::currentRoom->updateCharacterRenderOrder();
 					}
 					else
 					{
@@ -973,6 +983,7 @@ void processInput(GLFWwindow* window)
 						if (character::currentCharacter->x < room::currentRoom->characterBounds[1])
 							character::currentCharacter->x = room::currentRoom->characterBounds[1];
 						room::currentRoom->checkCollision(2);
+						room::currentRoom->updateCharacterRenderOrder();
 					}
 
 				}
@@ -993,14 +1004,17 @@ void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 }
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 {
-	viewDistance -= (float)yoffset;
-	if (viewDistance < 1)
-		viewDistance = 1;
-	else if (viewDistance > room::currentRoom->width)
-		viewDistance = room::currentRoom->width;
-	else if(viewDistance>room::currentRoom->height)
-		viewDistance = room::currentRoom->height;
-	updateProjection();
+	if (!cameraLock)
+	{
+		viewDistance -= (float)yoffset;
+		if (viewDistance < 1)
+			viewDistance = 1;
+		else if (viewDistance > room::currentRoom->width)
+			viewDistance = room::currentRoom->width;
+		else if (viewDistance > room::currentRoom->height)
+			viewDistance = room::currentRoom->height;
+		updateProjection();
+	}
 }
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
 {
@@ -1038,12 +1052,15 @@ unsigned int getTexture(string texturePath)
 }
 void updateView()
 {
-	float visX = character::currentCharacter->x - (viewDistance / 2);
-	float visY = character::currentCharacter->y - (viewDistance / 2);
-	cameraX = visX > room::currentRoom->cameraBounds[0] ? room::currentRoom->cameraBounds[0]: visX < room::currentRoom->cameraBounds[1] ?  room::currentRoom->cameraBounds[1] : visX;
-	cameraY = visY > room::currentRoom->cameraBounds[2] ? room::currentRoom->cameraBounds[2]: visY < room::currentRoom->cameraBounds[1] ? room::currentRoom->cameraBounds[1]	: visY;
-	view = glm::translate(mat4(1), vec3(-cameraX, -cameraY, -10));
-	glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
+	if (!cameraLock)
+	{
+		float visX = character::currentCharacter->x - (viewDistance / 2);
+		float visY = character::currentCharacter->y - (viewDistance / 2);
+		cameraX = visX > room::currentRoom->cameraBounds[0] ? room::currentRoom->cameraBounds[0] : visX < room::currentRoom->cameraBounds[1] ? room::currentRoom->cameraBounds[1] : visX;
+		cameraY = visY > room::currentRoom->cameraBounds[2] ? room::currentRoom->cameraBounds[2] : visY < room::currentRoom->cameraBounds[1] ? room::currentRoom->cameraBounds[1] : visY;
+		view = glm::translate(mat4(1), vec3(-cameraX, -cameraY, -10));
+		glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
+	}
 }
 void tick()
 {

@@ -31,7 +31,9 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
 void processInput(GLFWwindow* window);
 void updateProjection();
 void updateView();
+void character_callback(GLFWwindow* window, unsigned int codepoint);
 void RenderText(std::string text, float x, float y, float scale, glm::vec3 color);
+void COMMAND(std::string input);
 struct Character {
 	unsigned int TextureID;  // ID handle of the glyph texture
 	glm::ivec2   Size;       // Size of glyph
@@ -109,7 +111,9 @@ float characterSpeed=1,scr_width = 800, scr_height = 800, cameraX = 0, cameraY =
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
-bool debugScreenVisible = false,transitionFlag=false,cameraLock=false;
+bool debugScreenVisible = false,transitionFlag=false,cameraLock=false,commandLineOpen=false;
+string commandLineInput = "";
+unsigned int previousCodePoint = 0;
 class cooldown
 {
 public:
@@ -173,6 +177,7 @@ cooldown characterSwapCooldown(0.5);
 cooldown inputCooldown(0.1);
 cooldown debugScreenCooldown(0.2);
 cooldown cameraLockCooldown(0.2);
+cooldown commandLineCooldown(0.2);
 class object2D
 {
 public:
@@ -264,7 +269,7 @@ public:
 		this->textures[9] = getTexture(texturePath + "_right_right.png");
 		this->textures[10] = getTexture(texturePath + "_right.png");
 		this->textures[11] = getTexture(texturePath + "_right_left.png");
-		z = y + x / 1000;
+		z = y/100 + x / 10000;
 		model = translate(mat4(1.0f), glm::vec3(x, y, z));
 		model = scale(model, vec3(width, height, 1.0f));
 		timeWalking = 0;
@@ -300,7 +305,7 @@ public:
 		this->textures[9] = getTexture(texturePath + "_right_right.png");
 		this->textures[10] = getTexture(texturePath + "_right.png");
 		this->textures[11] = getTexture(texturePath + "_right_left.png");
-		z = y + x / 1000;
+		z = y / 100 + x / 10000;
 		model = translate(mat4(1.0f), glm::vec3(x, y, z));
 		model = scale(model, vec3(width, height, 1.0f));
 		timeWalking = 0;
@@ -317,7 +322,7 @@ public:
 	}
 	void setModels()
 	{
-		z= z = y + x / 1000;
+		z = y / 100 + x / 10000;
 		model = translate(mat4(1.0f), glm::vec3(x, y, z));
 		model = scale(model, vec3(width, height, 1.0f));
 	}
@@ -630,6 +635,7 @@ int main()
 	glfwSetMouseButtonCallback(window, mouse_button_callback);
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 	glfwWindowHint(GLFW_SAMPLES, 4);
+	glfwSetCharCallback(window, character_callback);
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
 	{
 		std::cout << "Failed to initialize GLAD" << std::endl;
@@ -807,7 +813,7 @@ int main()
 	room2.addTriggerBox(&testTriggerBox, &room1, 8, 8);
 	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
-	std::string m,n,o,p,q,currentCHARACTER,cameraLockStatus;
+	std::string m,n,o,p,q,currentCHARACTER,cameraLockStatus,codepointStatus;
 	glBindBuffer(GL_ARRAY_BUFFER, VBOTEXT);
 	while(!glfwWindowShouldClose(window))
 	{
@@ -836,6 +842,7 @@ int main()
 			}
 			currentCHARACTER = "Current Character: (" + std::to_string(character::currentCharacter->characterNumber) + "," + character::currentCharacter->characterName + ")"+" "+std::to_string(room::currentRoom->curCharacter);
 			cameraLockStatus = "Camera Lock: " + std::to_string(cameraLock);
+			codepointStatus = "Codepoint: " + std::to_string(previousCodePoint);
 			RenderText(m, 0.0, 775.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(n, 0.0, 750.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(o, 0.0, 725.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
@@ -843,6 +850,13 @@ int main()
 			RenderText(q, 0.0, 675.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(currentCHARACTER, 0.0, 650.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 			RenderText(cameraLockStatus, 0.0, 625.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(codepointStatus, 0.0, 600.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+		}
+		if (commandLineOpen)
+		{
+			glUseProgram(textShaderProgram);
+			glBindVertexArray(VAOTEXT);
+			RenderText(commandLineInput, 0.0, 25.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 		}
 		glUseProgram(frameBufferProgram);
 		glBindVertexArray(frameBufferVAO);
@@ -918,77 +932,94 @@ void processInput(GLFWwindow* window)
 		{
 			glfwSetWindowShouldClose(window, true);
 		}
-		if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS && glfwGetKey(window, GLFW_KEY_LEFT_ALT) == GLFW_PRESS && glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && characterSwapCooldown.done)
+		else if (glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS && commandLineCooldown.done)
 		{
-			room::currentRoom->changeCharacter();
-			characterSwapCooldown.resetCooldown();
-			inputCooldown.resetCooldown();
+			commandLineOpen = !commandLineOpen;
+			commandLineCooldown.resetCooldown();
 		}
-		else if(glfwGetKey(window, GLFW_KEY_F3) == GLFW_PRESS && debugScreenCooldown.done)
+		if (commandLineOpen)
 		{
-			debugScreenVisible = !debugScreenVisible;
-			debugScreenCooldown.resetCooldown();
-		}
-		else if (glfwGetKey(window, GLFW_KEY_F4) == GLFW_PRESS && cameraLockCooldown.done)
-		{
-			cameraLock = !cameraLock;
-			cameraLockCooldown.resetCooldown();
+			if(glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS)
+			{
+				commandLineOpen = false;
+				COMMAND(commandLineInput);
+				commandLineInput = "";
+			}
 		}
 		else
 		{
-			if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS)
-				characterSpeed = 2;
-			else
-				characterSpeed = 1;
-			int yMotion = ((glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) - (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS));
-			int xMotion = ((glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) - (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS));
-			if(abs(yMotion)+abs(xMotion)==0)
-				character::currentCharacter->updateCharacter(-1);
+			if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS && glfwGetKey(window, GLFW_KEY_LEFT_ALT) == GLFW_PRESS && glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && characterSwapCooldown.done)
+			{
+				room::currentRoom->changeCharacter();
+				characterSwapCooldown.resetCooldown();
+				inputCooldown.resetCooldown();
+			}
+			else if (glfwGetKey(window, GLFW_KEY_F3) == GLFW_PRESS && debugScreenCooldown.done)
+			{
+				debugScreenVisible = !debugScreenVisible;
+				debugScreenCooldown.resetCooldown();
+			}
+			else if (glfwGetKey(window, GLFW_KEY_F4) == GLFW_PRESS && cameraLockCooldown.done)
+			{
+				cameraLock = !cameraLock;
+				cameraLockCooldown.resetCooldown();
+			}
 			else
 			{
-				if (yMotion)
+				if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS)
+					characterSpeed = 2;
+				else
+					characterSpeed = 1;
+				int yMotion = ((glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) - (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS));
+				int xMotion = ((glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) - (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS));
+				if (abs(yMotion) + abs(xMotion) == 0)
+					character::currentCharacter->updateCharacter(-1);
+				else
 				{
-					character::currentCharacter->y += yMotion * characterSpeed*character::currentCharacter->stride * deltaTime;
-					if (yMotion > 0)
+					if (yMotion)
 					{
-						character::currentCharacter->updateCharacter(1);
-						if (character::currentCharacter->y > room::currentRoom->characterBounds[2])
-							character::currentCharacter->y = room::currentRoom->characterBounds[2];
-						room::currentRoom->checkCollision(1);
-						room::currentRoom->updateCharacterRenderOrder();
+						character::currentCharacter->y += yMotion * characterSpeed * character::currentCharacter->stride * deltaTime;
+						if (yMotion > 0)
+						{
+							character::currentCharacter->updateCharacter(1);
+							if (character::currentCharacter->y > room::currentRoom->characterBounds[2])
+								character::currentCharacter->y = room::currentRoom->characterBounds[2];
+							room::currentRoom->checkCollision(1);
+							room::currentRoom->updateCharacterRenderOrder();
+						}
+						else
+						{
+							character::currentCharacter->updateCharacter(0);
+							if (character::currentCharacter->y < room::currentRoom->characterBounds[3])
+								character::currentCharacter->y = room::currentRoom->characterBounds[3];
+							room::currentRoom->checkCollision(0);
+							room::currentRoom->updateCharacterRenderOrder();
+						}
 					}
-					else
+					if (xMotion)
 					{
-						character::currentCharacter->updateCharacter(0);
-						if (character::currentCharacter->y < room::currentRoom->characterBounds[3])
-							character::currentCharacter->y = room::currentRoom->characterBounds[3];
-						room::currentRoom->checkCollision(0);
-						room::currentRoom->updateCharacterRenderOrder();
-					}
-				}
-				if (xMotion)
-				{
-					character::currentCharacter->x += xMotion * characterSpeed * character::currentCharacter->stride * deltaTime;
-					if (xMotion > 0)
-					{
-						character::currentCharacter->updateCharacter(3);
-						if (character::currentCharacter->x > room::currentRoom->characterBounds[0])
-							character::currentCharacter->x = room::currentRoom->characterBounds[0];
-						room::currentRoom->checkCollision(3);
-						room::currentRoom->updateCharacterRenderOrder();
-					}
-					else
-					{
-						character::currentCharacter->updateCharacter(2);
-						if (character::currentCharacter->x < room::currentRoom->characterBounds[1])
-							character::currentCharacter->x = room::currentRoom->characterBounds[1];
-						room::currentRoom->checkCollision(2);
-						room::currentRoom->updateCharacterRenderOrder();
-					}
+						character::currentCharacter->x += xMotion * characterSpeed * character::currentCharacter->stride * deltaTime;
+						if (xMotion > 0)
+						{
+							character::currentCharacter->updateCharacter(3);
+							if (character::currentCharacter->x > room::currentRoom->characterBounds[0])
+								character::currentCharacter->x = room::currentRoom->characterBounds[0];
+							room::currentRoom->checkCollision(3);
+							room::currentRoom->updateCharacterRenderOrder();
+						}
+						else
+						{
+							character::currentCharacter->updateCharacter(2);
+							if (character::currentCharacter->x < room::currentRoom->characterBounds[1])
+								character::currentCharacter->x = room::currentRoom->characterBounds[1];
+							room::currentRoom->checkCollision(2);
+							room::currentRoom->updateCharacterRenderOrder();
+						}
 
+					}
 				}
+				character::currentCharacter->setModels();
 			}
-			character::currentCharacter->setModels();
 		}
 	}
 }
@@ -1098,5 +1129,29 @@ void RenderText(std::string text, float x, float y, float scale, glm::vec3 color
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 		// now advance cursors for next glyph (note that advance is number of 1/64 pixels)
 		x += (ch.Advance >> 6) * scale; // bitshift by 6 to get value in pixels (2^6 = 64)
+	}
+}
+void character_callback(GLFWwindow* window, unsigned int codepoint)
+{
+	if (commandLineOpen)
+	{
+		previousCodePoint = codepoint;
+		commandLineInput += static_cast<char>(codepoint);
+	}
+}
+void COMMAND(std::string command)
+{
+	if (command == "help")
+	{
+		std::cout << "Available Commands:" << std::endl;
+		std::cout << "help - Displays this help message." << std::endl;
+		std::cout << "exit - Exits the application." << std::endl;
+	}
+	else if (command == "exit")
+	{
+		glfwSetWindowShouldClose(glfwGetCurrentContext(), true);
+	}
+	else
+	{
 	}
 }

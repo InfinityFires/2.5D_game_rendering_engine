@@ -23,6 +23,7 @@ using namespace std;
 using namespace glm;
 unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShaderS);
 unsigned int getTexture(string texturePath);
+unsigned int worldFileEnd;
 void save();
 void tick();
 void mouse_callback(GLFWwindow* window, double xpos, double ypos);
@@ -115,6 +116,7 @@ const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
 bool debugScreenVisible = false,transitionFlag=false,cameraLock=false,commandLineOpen=false;
 string commandLineInput = "",currentFile="NULL";
+std::fstream worldFile;
 unsigned int previousCodePoint = 0;
 float transitionTime = 0;
 bool transition2 = false;
@@ -211,6 +213,15 @@ public:
 		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
+	void save()
+	{
+		worldFile.write((char*)&x, sizeof(float));
+		worldFile.write((char*)&y, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&height, sizeof(float));
+		worldFile.write((char*)&depth, sizeof(float));
+		worldFile.write((char*)&texturePath, sizeof(char)*texturePath.size());
+	}
 };
 class collisionBox
 {
@@ -236,6 +247,13 @@ public:
 		glBindTexture(GL_TEXTURE_2D, texture);
 		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 		glDrawArrays(GL_TRIANGLES, 0, 6);
+	}
+	void save()
+	{
+		worldFile.write((char*)&x, sizeof(float));
+		worldFile.write((char*)&y, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&height, sizeof(float));
 	}
 };
 unsigned int collisionBox::texture = NULL;
@@ -373,6 +391,16 @@ public:
 		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
+	void save()
+	{
+		worldFile.write((char*)&x, sizeof(float));
+		worldFile.write((char*)&y, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&height, sizeof(float));
+		worldFile.write((char*)&stride, sizeof(float));
+		worldFile.write((char*)&texturePath, sizeof(char) * texturePath.size());
+		worldFile.write((char*)&characterName, sizeof(char) * characterName.size());
+	}
 };
 character* character::currentCharacter = NULL;
 int character::totalCharacters = 0;
@@ -404,6 +432,15 @@ public:
 		currentTriggerBox = &triggerBox;
 		transitionFlag = true;
 		inputCooldown.resetCooldown(-0.7);
+	}
+	void save()
+	{
+		worldFile.write((char*)&x, sizeof(float));
+		worldFile.write((char*)&y, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&height, sizeof(float));
+		worldFile.write((char*)&nextPosition, sizeof(glm::vec2));
+		worldFile.write((char*)&nextRoomNumber, sizeof(int));
 	}
 };
 roomTriggerBox* roomTriggerBox::currentTriggerBox = NULL;
@@ -554,10 +591,43 @@ public:
 			}
 		}
 	}
+	void save()
+	{
+		int size;
+		worldFile.write((char*)&height, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&originX, sizeof(float));
+		worldFile.write((char*)&originY, sizeof(float));
+		size= objects.size();
+		worldFile.write((char*)&size, sizeof(int));
+		for (int i = 0; i < objects.size(); i++)
+		{
+			objects[i]->save();
+		}
+		size = characters.size();
+		worldFile.write((char*)&size, sizeof(int));
+		for (int i = 0; i < characters.size(); i++)
+		{
+			characters[i]->save();
+		}
+		size = collisionBoxes.size();
+		worldFile.write((char*)&size, sizeof(int));
+		for (int i = 0; i < collisionBoxes.size(); i++)
+		{
+			collisionBoxes[i]->save();
+		}
+		size = triggerBoxes.size();
+		worldFile.write((char*)&size, sizeof(int));
+		for (int i = 0; i < triggerBoxes.size(); i++)
+		{
+			triggerBoxes[i]->save();
+		}
+	}
+	void load()
+	{
+
+	}
 };
-//fix initialization of static variables
-//fix room initialization to add to rooms vector
-//fix creation of classes in main
 room* room::currentRoom = NULL;
 vector<room*> room::rooms = {};
 int room::totalRooms = 0;
@@ -1091,15 +1161,19 @@ void character_callback(GLFWwindow* window, unsigned int codepoint)
 }
 void COMMAND(std::string command)
 {
-	if (command == "help")
+	if (command == "/help")
 	{
 		std::cout << "Available Commands:" << std::endl;
 		std::cout << "help - Displays this help message." << std::endl;
 		std::cout << "exit - Exits the application." << std::endl;
 	}
-	else if (command == "exit")
+	else if (command == "/exit")
 	{
 		glfwSetWindowShouldClose(glfwGetCurrentContext(), true);
+	}
+	else if (command == "/save")
+	{
+		save();
 	}
 	else
 	{
@@ -1109,11 +1183,16 @@ void save()
 {
 	if (currentFile != "NULL")
 	{
-
+		worldFile.open(currentFile, std::ios::out | std::ios::binary);
+		for (int i = 0;i < room::rooms.size();i++)
+		{
+			room::rooms[i]->save();
+		}
+		worldFile.close();
 	}
 	else
 	{
-
+		
 	}
 }
 void transition()

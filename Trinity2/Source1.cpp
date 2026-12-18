@@ -199,6 +199,13 @@ public:
 		worldFile.read((char*)&height, sizeof(float));
 		worldFile.read((char*)&depth, sizeof(float));
 		worldFile.read((char*)&texturePath, sizeof(char) * texturePath.size());
+		this->texture = getTexture(texturePath);
+		model = translate(mat4(1.0f), glm::vec3(x, y, depth));
+		model = scale(model, vec3(width, height, 1.0f));
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
 	}
 	object2D(float x, float y, float width, float height, float depth, const string texturePath)
 	{
@@ -244,6 +251,12 @@ public:
 		worldFile.read((char*)&y, sizeof(float));
 		worldFile.read((char*)&width, sizeof(float));
 		worldFile.read((char*)&height, sizeof(float));
+		model = translate(mat4(1.0f), glm::vec3(x, y, 2));
+		model = scale(model, vec3(width, height, 1.0f));
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
 	}
 	collisionBox(float x, float y, float width, float height)
 	{
@@ -296,6 +309,32 @@ public:
 		worldFile.read((char*)&stride, sizeof(float));
 		worldFile.read((char*)&texturePath, sizeof(char) * texturePath.size());
 		worldFile.read((char*)&characterName, sizeof(char) * characterName.size());
+		this->textures[0] = getTexture(texturePath + "_up_right.png");
+		this->textures[1] = getTexture(texturePath + "_up.png");
+		this->textures[2] = getTexture(texturePath + "_up_left.png");
+		this->textures[3] = getTexture(texturePath + "_down_right.png");
+		this->textures[4] = getTexture(texturePath + "_down.png");
+		this->textures[5] = getTexture(texturePath + "_down_left.png");
+		this->textures[6] = getTexture(texturePath + "_left_right.png");
+		this->textures[7] = getTexture(texturePath + "_left.png");
+		this->textures[8] = getTexture(texturePath + "_left_left.png");
+		this->textures[9] = getTexture(texturePath + "_right_right.png");
+		this->textures[10] = getTexture(texturePath + "_right.png");
+		this->textures[11] = getTexture(texturePath + "_right_left.png");
+		z = y/100 + x / 10000;
+		model = translate(mat4(1.0f), glm::vec3(x, y, z));
+		model = scale(model, vec3(width, height, 1.0f));
+		timeWalking = 0;
+		curDir = 0;
+		frame = 1;
+		isWalking = false;
+		currentTexture = textures[(curDir * 3) + (frame == 3 ? 1 : frame)];
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
+		stride = 1.5 * width;
+		characterNumber = ++totalCharacters;
 	}
 	character(float x, float y, float width, float height, const string texturePath, const string characterName)
 	{
@@ -446,6 +485,12 @@ public:
 		worldFile.read((char*)&height, sizeof(float));
 		worldFile.read((char*)&nextPosition, sizeof(glm::vec2));
 		worldFile.read((char*)&nextRoomNumber, sizeof(int));
+		model = translate(mat4(1.0f), glm::vec3(x, y, 2));
+		model = scale(model, vec3(width, height, 1.0f));
+		bounds[0] = x + 0.5 * width;
+		bounds[1] = x - 0.5 * width;
+		bounds[2] = y + 0.5 * height;
+		bounds[3] = y - 0.5 * height;
 	}
 	roomTriggerBox(float x, float y, float width, float height, glm::vec2 nextPosition, int nextRoomNumber)
 	{
@@ -486,7 +531,7 @@ public:
 	int roomNumber;
 	float height, width, characterBounds[4], cameraBounds[3], originX, originY;
 	static room* currentRoom;
-	static vector<room*> rooms;
+	static vector<room> rooms;
 	vector<object2D> objects;
 	vector<character> characters;
 	vector<collisionBox> collisionBoxes;
@@ -505,7 +550,11 @@ public:
 		cameraBounds[0] = width - viewDistance / 2;
 		cameraBounds[2] = height - viewDistance / 2;
 		roomNumber =++totalRooms;
-		rooms.push_back(this);
+		rooms.push_back(*this);
+		objects = {};
+		characters = {};
+		collisionBoxes = {};
+		triggerBoxes = {};
 	}
 	void addObject(object2D* obj)
 	{
@@ -524,17 +573,14 @@ public:
 	void addCharacter(character* charObj)
 	{
 		characters.push_back(*charObj);
-		delete charObj;
 	}
 	void addCollisionBox(collisionBox* collBox)
 	{
 		collisionBoxes.push_back(*collBox);
-		delete collBox;
 	}
 	void addTriggerBox(roomTriggerBox* triggerBox)
 	{
 		triggerBoxes.push_back(*triggerBox);
-		delete triggerBox;
 	}
 	void renderRoom()
 	{
@@ -664,6 +710,10 @@ public:
 	}
 	room()
 	{
+		objects = {};
+		characters = {};
+		collisionBoxes = {};
+		triggerBoxes = {};
 		int size;
 		worldFile.read((char*)&height, sizeof(float));
 		worldFile.read((char*)&width, sizeof(float));
@@ -672,30 +722,46 @@ public:
 		worldFile.read((char*)&size, sizeof(int));
 		for (int i = 0; i <size; i++)
 		{
-			this->addObject(new object2D());
+			object2D *x = new object2D();
+			this->addObject(x);
+			delete x;
 		}
 		size = characters.size();
 		worldFile.write((char*)&size, sizeof(int));
 		for (int i = 0; i < characters.size(); i++)
 		{ 
-			this->addCharacter(new character());
+			character* x = new character;
+			this->addCharacter(x);
+			delete x;
 		}
 		size = collisionBoxes.size();
 		worldFile.write((char*)&size, sizeof(int));
 		for (int i = 0; i < collisionBoxes.size(); i++)
 		{
-			this->addCollisionBox(new collisionBox());
+			collisionBox* x = new collisionBox;
+			this->addCollisionBox(x);
+			delete x;
 		}
 		size = triggerBoxes.size();
 		worldFile.write((char*)&size, sizeof(int));
 		for (int i = 0; i < triggerBoxes.size(); i++)
 		{
+			roomTriggerBox* x = new roomTriggerBox();
 			this->addTriggerBox(new roomTriggerBox());
+			delete x;
 		}
+		curCharacter = 0;
+		for (int i = 0;i < 4;i++)
+			characterBounds[i] = 0;
+		cameraBounds[1] = viewDistance / 2;
+		cameraBounds[0] = width - viewDistance / 2;
+		cameraBounds[2] = height - viewDistance / 2;
+		roomNumber = ++totalRooms;
+		rooms.push_back(*this);
 	}
 };
 room* room::currentRoom = NULL;
-vector<room*> room::rooms = {};
+vector<room> room::rooms = {};
 int room::totalRooms = 0;
 int main()
 {
@@ -884,19 +950,22 @@ int main()
 	collisionBox::texture = getTexture("collisionBox.png");
 	room room1(10, 10, 3, 3),room2(20,20, 5, 5);
 	
-	character christina(0, 0, 2, 3, "Christina","Christina"), christina2(5, 5, 2, 3, "Christina","Christina2");
-	roomTriggerBox testTriggerBox, testTriggerBox2(10, 10, 1, 1, glm::vec2(8, 8), 0);
-	room1.addObject(new object2D(0.5, 0.5, 1, 1, 1, "InfinityFires.png"));
-	room1.addObject(new object2D(5, 5, 2, 2, 0.5, "InfinityFires.png"),true);
-	room1.addCharacter(&christina);
+	character *christina = new character(0, 0, 2, 3, "Christina", "Christina");
+	character *christina2=new character(5, 5, 2, 3, "Christina","Christina2");
+	roomTriggerBox *testTriggerBox= new roomTriggerBox(10, 10, 1, 1, glm::vec2(8, 8), 1), *testTriggerBox2=new roomTriggerBox(10, 10, 1, 1, glm::vec2(8, 8), 0);
+	object2D* door = new object2D(10, 10, 1, 1, 1, "InfinityFires.png"), * object1 = new object2D(0.5, 0.5, 1, 1, 1, "InfinityFires.png"), * object2 = new object2D(5, 5, 2, 2, 0.5, "InfinityFires.png");
+	room1.addObject(object1);
+	room1.addObject(object2,true);
+	room1.addCharacter(christina);
 	room::currentRoom = &room1;
 	room::currentRoom->changeCharacter();
-	room1.addCharacter(&christina2);
-	room1.addObject(new object2D(10, 10, 1, 1, 1, "InfinityFires.png"));
-	room2.addObject(new object2D(10, 10, 1, 1, 1, "InfinityFires.png"));
-	room2.addObject(new object2D(5, 5, 2, 2, 0.5, "InfinityFires.png"));
-	room1.addTriggerBox(new roomTriggerBox(10, 10, 1, 1, glm::vec2(8, 8), 1));
-	room2.addTriggerBox(new roomTriggerBox(10, 10, 1, 1, glm::vec2(8, 8), 0));
+	room1.addCharacter(christina2);
+	room1.addObject(door);
+	room2.addObject(door);
+	room2.addObject(object2);
+	room1.addTriggerBox(testTriggerBox);
+	room2.addTriggerBox(testTriggerBox2);
+	delete object1, object2, christina, christina2, door, testTriggerBox, testTriggerBox2;
 	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 	std::string m,n,o,p,q,currentCHARACTER,cameraLockStatus,codepointStatus;
@@ -1254,7 +1323,7 @@ void save()
 		worldFile.write((char*)size, sizeof(int));
 		for (int i = 0;i < room::rooms.size();i++)
 		{
-			room::rooms[i]->save();
+			room::rooms[i].save();
 		}
 		worldFile.close();
 	}
@@ -1267,12 +1336,15 @@ void load()
 {
 	if (currentFile != "NULL")
 	{
+		room::rooms = {};
+		character::totalCharacters = 0;
+		room::totalRooms = 0;
 		int size=0;
 		worldFile.open(currentFile, std::ios::in | std::ios::binary);
 		worldFile.read((char*)size, sizeof(int));
 		for (int i = 0;i <size;i++)
 		{
-			room::rooms[i]->save();
+			room::rooms[i].save();
 		}
 		worldFile.close();
 	}
@@ -1305,7 +1377,7 @@ void transition()
 			temp = character::currentCharacter;
 			room::currentRoom->characters.erase(room::currentRoom->characters.begin() + room::currentRoom->curCharacter);
 			room::currentRoom->curCharacter = 0;
-			room::currentRoom = room::rooms[roomTriggerBox::currentTriggerBox->nextRoomNumber];
+			room::currentRoom = &room::rooms[roomTriggerBox::currentTriggerBox->nextRoomNumber];
 			room::currentRoom->addCharacter(temp);
 			room::currentRoom->curCharacter = room::currentRoom->characters.size() - 2;
 			room::currentRoom->changeCharacter();

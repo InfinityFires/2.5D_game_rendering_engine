@@ -1,4 +1,4 @@
-#include <iostream>
+﻿#include <iostream>
 #define _USE_MATH_DEFINES
 #include <glad.h>
 #include <glfw3.h>
@@ -292,9 +292,9 @@ public:
 	int characterNumber;
 	static int totalCharacters;
 	string characterName;
+	static int currentCharacter;
 	float x, y, z, width, height, timeWalking, bounds[4], stride;
 	string texturePath;
-	static character* currentCharacter;
 	unsigned int textures[12];
 	unsigned int currentTexture;
 	mat4 model;
@@ -467,8 +467,8 @@ public:
 		worldFile.write((char*)&characterName, sizeof(char) * characterName.size());
 	}
 };
-character* character::currentCharacter = NULL;
 int character::totalCharacters = 0;
+int character::currentCharacter = 0;
 class roomTriggerBox
 {
 public:
@@ -530,20 +530,18 @@ public:
 	static int totalRooms;
 	int roomNumber;
 	float height, width, characterBounds[4], cameraBounds[3], originX, originY;
-	static room* currentRoom;
+	static int currentRoom;
 	static vector<room> rooms;
 	vector<object2D> objects;
 	vector<character> characters;
 	vector<collisionBox> collisionBoxes;
 	vector<roomTriggerBox> triggerBoxes;
-	int curCharacter;
 	room(float height, float width, float originX, float originY)
 	{
 		this->height = height;
 		this->width = width;
 		this->originX = originX;
 		this->originY = originY;
-		curCharacter = 0;
 		for (int i = 0;i < 4;i++)
 			characterBounds[i] = 0;
 		cameraBounds[1] = viewDistance / 2;
@@ -602,32 +600,32 @@ public:
 	}
 	void checkCollision(int dir)
 	{
-		character* charObj = character::currentCharacter;
+		character charObj = characters[character::currentCharacter];
 		for (int i = 0; i < collisionBoxes.size(); i++)
 		{
-				if (charObj->bounds[0] > collisionBoxes[i].bounds[1] && charObj->bounds[1]<collisionBoxes[i].bounds[0] && charObj->bounds[2]>collisionBoxes[i].bounds[3] && charObj->bounds[3] < collisionBoxes[i].bounds[2])
+				if (charObj.bounds[0] > collisionBoxes[i].bounds[1] && charObj.bounds[1]<collisionBoxes[i].bounds[0] && charObj.bounds[2]>collisionBoxes[i].bounds[3] && charObj.bounds[3] < collisionBoxes[i].bounds[2])
 				{
 					if (dir== 1)
 					{
-						charObj->y = collisionBoxes[i].bounds[3] - 0.50000 * charObj->height;
+						charObj.y = collisionBoxes[i].bounds[3] - 0.50000 * charObj.height;
 					}
 					else if (dir== 0)
 					{
-						charObj->y = collisionBoxes[i].bounds[2] + 0.50000 * charObj->height;
+						charObj.y = collisionBoxes[i].bounds[2] + 0.50000 * charObj.height;
 					}
 					else if (dir == 2)
 					{
-						charObj->x = collisionBoxes[i].bounds[0] + 0.50000 * charObj->width;
+						charObj.x = collisionBoxes[i].bounds[0] + 0.50000 * charObj.width;
 					}
 					else if (dir == 3)
 					{
-						charObj->x = collisionBoxes[i].bounds[1] - 0.50000 * charObj->width;
+						charObj.x = collisionBoxes[i].bounds[1] - 0.50000 * charObj.width;
 					}
 				}
 		}
 		for (int i = 0; i < triggerBoxes.size(); i++)
 		{
-			if (charObj->bounds[0] > triggerBoxes[i].bounds[1] && charObj->bounds[1]<triggerBoxes[i].bounds[0] && charObj->bounds[2]>triggerBoxes[i].bounds[3] && charObj->bounds[3] < triggerBoxes[i].bounds[2])
+			if (charObj.bounds[0] > triggerBoxes[i].bounds[1] && charObj.bounds[1]<triggerBoxes[i].bounds[0] && charObj.bounds[2]>triggerBoxes[i].bounds[3] && charObj.bounds[3] < triggerBoxes[i].bounds[2])
 			{
 				roomTriggerBox::trigger(triggerBoxes[i]);
 			}
@@ -635,16 +633,15 @@ public:
 	}
 	void changeCharacter()
 	{
-		curCharacter++;
-		if (curCharacter >= characters.size())
+		character::currentCharacter++;
+		if (character::currentCharacter >= characters.size())
 		{
-			curCharacter = 0;
+			character::currentCharacter = 0;
 		}
-		character::currentCharacter = &characters[curCharacter];
-		characterBounds[0] = width -  0.5 * character::currentCharacter->width;
-		characterBounds[1] = 0.5 * character::currentCharacter->width;
-		characterBounds[2] = height - 0.5 * character::currentCharacter->height;
-		characterBounds[3] = 0.5 * character::currentCharacter->height;
+		characterBounds[0] = width -  0.5 * characters[character::currentCharacter].width;
+		characterBounds[1] = 0.5 * characters[character::currentCharacter].width;
+		characterBounds[2] = height - 0.5 * characters[character::currentCharacter].height;
+		characterBounds[3] = 0.5 * characters[character::currentCharacter].height;
 	}
 	void updateCameraBounds()
 	{
@@ -654,24 +651,21 @@ public:
 	}
 	void updateCharacterRenderOrder()
 	{
-		character temp;
 		for (int i = 0; i < characters.size(); i++)
 		{
 			for (int j = 0; j < characters.size() - 1; j++)
 			{
 				if (characters[j].z > characters[j + 1].z)
 				{
-					if (&characters[j] == character::currentCharacter)
+					if (j == character::currentCharacter)
 					{
-						curCharacter++;
+						character::currentCharacter++;
 					}
-					else if (&characters[j + 1] == character::currentCharacter)
+					else if (j + 1 == character::currentCharacter)
 					{
-						curCharacter--;
+						character::currentCharacter--;
 					}
-				    temp = characters[j];
-					characters[j] = characters[j + 1];
-					characters[j + 1] = temp;
+				std::swap(characters[j], characters[j + 1]);
 				}
 			}
 		}
@@ -750,7 +744,7 @@ public:
 			this->addTriggerBox(new roomTriggerBox());
 			delete x;
 		}
-		curCharacter = 0;
+		character::currentCharacter = 0;
 		for (int i = 0;i < 4;i++)
 			characterBounds[i] = 0;
 		cameraBounds[1] = viewDistance / 2;
@@ -760,7 +754,7 @@ public:
 		rooms.push_back(*this);
 	}
 };
-room* room::currentRoom = NULL;
+int room::currentRoom = 0;
 vector<room> room::rooms = {};
 int room::totalRooms = 0;
 int main()
@@ -949,23 +943,22 @@ int main()
 	}
 	collisionBox::texture = getTexture("collisionBox.png");
 	room room1(10, 10, 3, 3),room2(20,20, 5, 5);
-	
-	character *christina = new character(0, 0, 2, 3, "Christina", "Christina");
-	character *christina2=new character(5, 5, 2, 3, "Christina","Christina2");
-	roomTriggerBox *testTriggerBox= new roomTriggerBox(10, 10, 1, 1, glm::vec2(8, 8), 1), *testTriggerBox2=new roomTriggerBox(10, 10, 1, 1, glm::vec2(8, 8), 0);
-	object2D* door = new object2D(10, 10, 1, 1, 1, "InfinityFires.png"), * object1 = new object2D(0.5, 0.5, 1, 1, 1, "InfinityFires.png"), * object2 = new object2D(5, 5, 2, 2, 0.5, "InfinityFires.png");
-	room1.addObject(object1);
-	room1.addObject(object2,true);
-	room1.addCharacter(christina);
-	room::currentRoom = &room1;
-	room::currentRoom->changeCharacter();
-	room1.addCharacter(christina2);
-	room1.addObject(door);
-	room2.addObject(door);
-	room2.addObject(object2);
-	room1.addTriggerBox(testTriggerBox);
-	room2.addTriggerBox(testTriggerBox2);
-	delete object1, object2, christina, christina2, door, testTriggerBox, testTriggerBox2;
+	character christina(0, 0, 2, 3, "Christina", "Christina");
+	character christina2(5, 5, 2, 3, "Christina","Christina2");
+	roomTriggerBox testTriggerBox(10, 10, 1, 1, glm::vec2(8, 8), 1),testTriggerBox2(10, 10, 1, 1, glm::vec2(8, 8), 0);
+	object2D door(10, 10, 1, 1, 1, "InfinityFires.png"), object1(0.5, 0.5, 1, 1, 1, "InfinityFires.png"),object2(5, 5, 2, 2, 0.5, "InfinityFires.png");
+	room1.addObject(&object1);
+	room1.addObject(&object2,true);
+	room1.addCharacter(&christina);
+	room::currentRoom = 0;
+	cout << room::rooms[room::currentRoom].characters.size();
+	room::rooms[room::currentRoom].changeCharacter();
+	room1.addCharacter(&christina2);
+	room1.addObject(&door);
+	room2.addObject(&door);
+	room2.addObject(&object2);
+	room1.addTriggerBox(&testTriggerBox);
+	room2.addTriggerBox(&testTriggerBox2);
 	updateProjection();
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 	std::string m,n,o,p,q,currentCHARACTER,cameraLockStatus,codepointStatus;
@@ -980,22 +973,22 @@ int main()
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		glEnable(GL_DEPTH_TEST);
 		updateView();
-		room::currentRoom->renderRoom();
-		room::currentRoom->renderCollisionBoxes();
+		room::rooms[room::currentRoom].renderRoom();
+		room::rooms[room::currentRoom].renderCollisionBoxes();
 		if(debugScreenVisible)
 		{
 			glUseProgram(textShaderProgram);
 			glBindVertexArray(VAOTEXT);
-			m = "Character Position: (" + std::to_string(character::currentCharacter->x) + "," + std::to_string(character::currentCharacter->y) + ")";
-			n = "Character Frame: " + std::to_string(character::currentCharacter->frame) + " Direction: " + std::to_string(character::currentCharacter->curDir) + " Walking: " + std::to_string(character::currentCharacter->isWalking);
+			m = "Character Position: (" + std::to_string(room::rooms[room::currentRoom].characters[character::currentCharacter].x) + "," + std::to_string(room::rooms[room::currentRoom].characters[character::currentCharacter].y) + ")";
+			n = "Character Frame: " + std::to_string(room::rooms[room::currentRoom].characters[character::currentCharacter].frame) + " Direction: " + std::to_string(room::rooms[room::currentRoom].characters[character::currentCharacter].curDir) + " Walking: " + std::to_string(room::rooms[room::currentRoom].characters[character::currentCharacter].isWalking);
 			o = "Camera Position: (" + std::to_string(cameraX) + "," + std::to_string(cameraY) + ")";
 			p = "View Distance: " + std::to_string(viewDistance);
 			q = "Room Characters:";
-			for (int i = 0; i < room::currentRoom->characters.size(); i++)
+			for (int i = 0; i < room::rooms[room::currentRoom].characters.size(); i++)
 			{
-				q += " (" + std::to_string(room::currentRoom->characters[i].characterNumber) + "," + room::currentRoom->characters[i].characterName + ")";
+				q += " (" + std::to_string(room::rooms[room::currentRoom].characters[i].characterNumber) + "," + room::rooms[room::currentRoom].characters[i].characterName + ")";
 			}
-			currentCHARACTER = "Current Character: (" + std::to_string(character::currentCharacter->characterNumber) + "," + character::currentCharacter->characterName + ")"+" "+std::to_string(room::currentRoom->curCharacter);
+			currentCHARACTER = "Current Character: (" + std::to_string(room::rooms[room::currentRoom].characters[character::currentCharacter].characterNumber) + "," + room::rooms[room::currentRoom].characters[character::currentCharacter].characterName + ")"+" "+std::to_string(character::currentCharacter);
 			cameraLockStatus = "Camera Lock: " + std::to_string(cameraLock);
 			codepointStatus = "Codepoint: " + std::to_string(previousCodePoint);
 			RenderText(m, 0.0, 775.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
@@ -1075,7 +1068,7 @@ unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShad
 }
 void updateProjection()
 {
-		room::currentRoom->updateCameraBounds();
+		room::rooms[room::currentRoom].updateCameraBounds();
 		projection = glm::ortho(0.0f, viewDistance, 0.0f, viewDistance, 0.1f, 100.0f);
 		glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 }
@@ -1105,7 +1098,7 @@ void processInput(GLFWwindow* window)
 		{
 			if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS && glfwGetKey(window, GLFW_KEY_LEFT_ALT) == GLFW_PRESS && glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && characterSwapCooldown.done)
 			{
-				room::currentRoom->changeCharacter();
+				room::rooms[room::currentRoom].changeCharacter();
 				characterSwapCooldown.resetCooldown();
 				inputCooldown.resetCooldown();
 			}
@@ -1128,52 +1121,52 @@ void processInput(GLFWwindow* window)
 				int yMotion = ((glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) - (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS));
 				int xMotion = ((glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) - (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS));
 				if (abs(yMotion) + abs(xMotion) == 0)
-					character::currentCharacter->updateCharacter(-1);
+					room::rooms[room::currentRoom].characters[character::currentCharacter].updateCharacter(-1);
 				else
 				{
 					if (yMotion)
 					{
-						character::currentCharacter->y += yMotion * characterSpeed * character::currentCharacter->stride * deltaTime;
+						room::rooms[room::currentRoom].characters[character::currentCharacter].y += yMotion * characterSpeed * room::rooms[room::currentRoom].characters[character::currentCharacter].stride * deltaTime;
 						if (yMotion > 0)
 						{
-							character::currentCharacter->updateCharacter(1);
-							if (character::currentCharacter->y > room::currentRoom->characterBounds[2])
-								character::currentCharacter->y = room::currentRoom->characterBounds[2];
-							room::currentRoom->checkCollision(1);
-							room::currentRoom->updateCharacterRenderOrder();
+							room::rooms[room::currentRoom].characters[character::currentCharacter].updateCharacter(1);
+							if (room::rooms[room::currentRoom].characters[character::currentCharacter].y > room::rooms[room::currentRoom].characterBounds[2])
+								room::rooms[room::currentRoom].characters[character::currentCharacter].y = room::rooms[room::currentRoom].characterBounds[2];
+							room::rooms[room::currentRoom].checkCollision(1);
+							room::rooms[room::currentRoom].updateCharacterRenderOrder();
 						}
 						else
 						{
-							character::currentCharacter->updateCharacter(0);
-							if (character::currentCharacter->y < room::currentRoom->characterBounds[3])
-								character::currentCharacter->y = room::currentRoom->characterBounds[3];
-							room::currentRoom->checkCollision(0);
-							room::currentRoom->updateCharacterRenderOrder();
+							room::rooms[room::currentRoom].characters[character::currentCharacter].updateCharacter(0);
+							if (room::rooms[room::currentRoom].characters[character::currentCharacter].y < room::rooms[room::currentRoom].characterBounds[3])
+								room::rooms[room::currentRoom].characters[character::currentCharacter].y = room::rooms[room::currentRoom].characterBounds[3];
+							room::rooms[room::currentRoom].checkCollision(0);
+							room::rooms[room::currentRoom].updateCharacterRenderOrder();
 						}
 					}
 					if (xMotion)
 					{
-						character::currentCharacter->x += xMotion * characterSpeed * character::currentCharacter->stride * deltaTime;
+						room::rooms[room::currentRoom].characters[character::currentCharacter].x += xMotion * characterSpeed * room::rooms[room::currentRoom].characters[character::currentCharacter].stride * deltaTime;
 						if (xMotion > 0)
 						{
-							character::currentCharacter->updateCharacter(3);
-							if (character::currentCharacter->x > room::currentRoom->characterBounds[0])
-								character::currentCharacter->x = room::currentRoom->characterBounds[0];
-							room::currentRoom->checkCollision(3);
-							room::currentRoom->updateCharacterRenderOrder();
+							room::rooms[room::currentRoom].characters[character::currentCharacter].updateCharacter(3);
+							if (room::rooms[room::currentRoom].characters[character::currentCharacter].x > room::rooms[room::currentRoom].characterBounds[0])
+								room::rooms[room::currentRoom].characters[character::currentCharacter].x = room::rooms[room::currentRoom].characterBounds[0];
+							room::rooms[room::currentRoom].checkCollision(3);
+							room::rooms[room::currentRoom].updateCharacterRenderOrder();
 						}
 						else
 						{
-							character::currentCharacter->updateCharacter(2);
-							if (character::currentCharacter->x < room::currentRoom->characterBounds[1])
-								character::currentCharacter->x = room::currentRoom->characterBounds[1];
-							room::currentRoom->checkCollision(2);
-							room::currentRoom->updateCharacterRenderOrder();
+							room::rooms[room::currentRoom].characters[character::currentCharacter].updateCharacter(2);
+							if (room::rooms[room::currentRoom].characters[character::currentCharacter].x < room::rooms[room::currentRoom].characterBounds[1])
+								room::rooms[room::currentRoom].characters[character::currentCharacter].x = room::rooms[room::currentRoom].characterBounds[1];
+							room::rooms[room::currentRoom].checkCollision(2);
+							room::rooms[room::currentRoom].updateCharacterRenderOrder();
 						}
 
 					}
 				}
-				character::currentCharacter->setModels();
+				room::rooms[room::currentRoom].characters[character::currentCharacter].setModels();
 			}
 		}
 	}
@@ -1195,10 +1188,10 @@ void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 		viewDistance -= (float)yoffset;
 		if (viewDistance < 1)
 			viewDistance = 1;
-		else if (viewDistance > room::currentRoom->width)
-			viewDistance = room::currentRoom->width;
-		else if (viewDistance > room::currentRoom->height)
-			viewDistance = room::currentRoom->height;
+		else if (viewDistance > room::rooms[room::currentRoom].width)
+			viewDistance = room::rooms[room::currentRoom].width;
+		else if (viewDistance > room::rooms[room::currentRoom].height)
+			viewDistance = room::rooms[room::currentRoom].height;
 		updateProjection();
 	}
 }
@@ -1240,18 +1233,18 @@ void updateView()
 {
 	if (!cameraLock)
 	{
-		float visX = character::currentCharacter->x - (viewDistance / 2);
-		float visY = character::currentCharacter->y - (viewDistance / 2);
-		cameraX = visX > room::currentRoom->cameraBounds[0] ? room::currentRoom->cameraBounds[0] : visX < room::currentRoom->cameraBounds[1] ? room::currentRoom->cameraBounds[1] : visX;
-		cameraY = visY > room::currentRoom->cameraBounds[2] ? room::currentRoom->cameraBounds[2] : visY < room::currentRoom->cameraBounds[1] ? room::currentRoom->cameraBounds[1] : visY;
+		float visX = room::rooms[room::currentRoom].characters[character::currentCharacter].x - (viewDistance / 2);
+		float visY = room::rooms[room::currentRoom].characters[character::currentCharacter].y - (viewDistance / 2);
+		cameraX = visX > room::rooms[room::currentRoom].cameraBounds[0] ? room::rooms[room::currentRoom].cameraBounds[0] : visX < room::rooms[room::currentRoom].cameraBounds[1] ? room::rooms[room::currentRoom].cameraBounds[1] : visX;
+		cameraY = visY > room::rooms[room::currentRoom].cameraBounds[2] ? room::rooms[room::currentRoom].cameraBounds[2] : visY < room::rooms[room::currentRoom].cameraBounds[1] ? room::rooms[room::currentRoom].cameraBounds[1] : visY;
 		view = glm::translate(mat4(1), vec3(-cameraX, -cameraY, -10));
 		glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
 	}
 }
 void tick()
 {
-	if (character::currentCharacter->isWalking)
-		character::currentCharacter->timeWalking += deltaTime;
+	if (room::rooms[room::currentRoom].characters[character::currentCharacter].isWalking)
+		room::rooms[room::currentRoom].characters[character::currentCharacter].timeWalking += deltaTime;
 }
 void RenderText(std::string text, float x, float y, float scale, glm::vec3 color)
 {
@@ -1373,26 +1366,26 @@ void transition()
 		{
 			transition2 = true;
 			transitionTime = 0.5;
-			character* temp;
-			temp = character::currentCharacter;
-			room::currentRoom->characters.erase(room::currentRoom->characters.begin() + room::currentRoom->curCharacter);
-			room::currentRoom->curCharacter = 0;
-			room::currentRoom = &room::rooms[roomTriggerBox::currentTriggerBox->nextRoomNumber];
-			room::currentRoom->addCharacter(temp);
-			room::currentRoom->curCharacter = room::currentRoom->characters.size() - 2;
-			room::currentRoom->changeCharacter();
+			character temp;
+			temp = room::rooms[room::currentRoom].characters[character::currentCharacter];
+			room::rooms[room::currentRoom].characters.erase(room::rooms[room::currentRoom].characters.begin() + character::currentCharacter);
+			character::currentCharacter = 0;
+			room::currentRoom = roomTriggerBox::currentTriggerBox->nextRoomNumber;
+			room::rooms[room::currentRoom].addCharacter(&temp);
+			character::currentCharacter= room::rooms[room::currentRoom].characters.size() - 2;
+			room::rooms[room::currentRoom].changeCharacter();
 			glm::vec2 a;
 			a = roomTriggerBox::currentTriggerBox->nextPosition;
-			character::currentCharacter->x = a.x;
-			character::currentCharacter->y = a.y;
-			character::currentCharacter->setModels();
-			room::currentRoom->updateCameraBounds();
+			room::rooms[room::currentRoom].characters[character::currentCharacter].x = a.x;
+			room::rooms[room::currentRoom].characters[character::currentCharacter].y = a.y;
+			room::rooms[room::currentRoom].characters[character::currentCharacter].setModels();
+			room::rooms[room::currentRoom].updateCameraBounds();
 			if (viewDistance < 1)
 				viewDistance = 1;
-			else if (viewDistance > room::currentRoom->width)
-				viewDistance = room::currentRoom->width;
-			else if (viewDistance > room::currentRoom->height)
-				viewDistance = room::currentRoom->height;
+			else if (viewDistance > room::rooms[room::currentRoom].width)
+				viewDistance = room::rooms[room::currentRoom].width;
+			else if (viewDistance > room::rooms[room::currentRoom].height)
+				viewDistance = room::rooms[room::currentRoom].height;
 			glUseProgram(shaderProgram);
 			updateProjection();
 			updateView();

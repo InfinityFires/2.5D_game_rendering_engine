@@ -19,6 +19,7 @@
 #include FT_FREETYPE_H  
 #include <vector>
 #include <map>
+#include <sstream>
 using namespace std;
 using namespace glm;
 unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShaderS);
@@ -37,6 +38,8 @@ void character_callback(GLFWwindow* window, unsigned int codepoint);
 void RenderText(std::string text, float x, float y, float scale, glm::vec3 color);
 void COMMAND(std::string input);
 void transition();
+void commandHistoryPushLine(std::string command);
+void displayCommandHistory();
 struct Character {
 	unsigned int TextureID;  // ID handle of the glyph texture
 	glm::ivec2   Size;       // Size of glyph
@@ -89,6 +92,25 @@ const char* textFragmentShaderSource =
 "vec4 sampled = vec4(1.0, 1.0, 1.0, texture(text, TexCoords).r);\n"
 "color = vec4(textColor, 1.0) * sampled;\n"
 "}\n";
+const char* commandLineTextFragmentShaderSource =
+"#version 330 core\n"
+"in vec2 TexCoords;\n"
+"out vec4 color;\n"
+"uniform sampler2D text;\n"
+"uniform vec3 textColor;\n"
+"void main()\n"
+"{\n"
+"float temp= texture(text, TexCoords).r;\n"
+"if(temp>0)\n"
+"{\n"
+"vec4 sampled = vec4(1.0, 1.0, 1.0, texture(text, TexCoords).r);\n"
+"color = vec4(textColor, 1.0) * sampled;\n"
+"}\n"
+"else\n"
+"{\n"
+"color= vec4(0.0,0.0,0.0,0.4);"
+"}\n"
+"}\n";
 const char* vertexShaderSource = "#version 330 core\n"
 "layout(location = 0) in vec2 vertex; \n"
 "layout(location = 1) in vec2 texCoord;\n"
@@ -109,7 +131,7 @@ const char* fragmentShaderSource = "#version 330 core\n"
 "{\n"
 "	FragColor=texture(texture1, TexCoords);\n"
 "}\0";
-unsigned int fadeLoc,frameBufferProgram,shaderProgram,viewLoc,modelLoc,projectionLoc,textureLoc,textColourLoc,textProjectionLoc,textShaderProgram;
+unsigned int commandProjectionLoc,commandColourLoc,commandLineProgram,fadeLoc,frameBufferProgram,shaderProgram,viewLoc,modelLoc,projectionLoc,textureLoc,textColourLoc,textProjectionLoc,textShaderProgram;
 float characterSpeed=1,scr_width = 800, scr_height = 800, cameraX = 0, cameraY = 0, viewDistance = 5, currentFrame = 0, lastFrame = 0, deltaTime = 0;
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
@@ -120,6 +142,7 @@ std::fstream worldFile;
 unsigned int previousCodePoint = 0;
 float transitionTime = 0;
 bool transition2 = false;
+std::vector<std::string> commandHistory;
 class cooldown
 {
 public:
@@ -264,6 +287,7 @@ public:
 	static character* currentCharacter;
 	character()
 	{
+		characterNumber = totalCharacters++;
 	}
 	character(float x, float y, float width, float height, const string texturePath, const string characterName)
 	{
@@ -436,6 +460,7 @@ public:
 	roomTriggerBox triggerBoxes[20];
 	room()
 	{
+		roomNumber = ++totalRooms;
 	}
 	room(float height, float width, float originX, float originY)
 	{
@@ -668,6 +693,7 @@ int main()
 	shaderProgram = createShaderPrg(vertexShaderSource, fragmentShaderSource);
 	textShaderProgram = createShaderPrg(textVertexShaderSource, textFragmentShaderSource);
 	frameBufferProgram = createShaderPrg(frameBufferVertexShaderSource, frameBufferFragmentShaderSource);
+	commandLineProgram = createShaderPrg(textVertexShaderSource, commandLineTextFragmentShaderSource);
 	glUseProgram(shaderProgram);
 	float vertices[] =
 	{
@@ -725,6 +751,11 @@ int main()
 	textColourLoc = glGetUniformLocation(textShaderProgram, "textColor");
 	textProjectionLoc = glGetUniformLocation(textShaderProgram, "projection");
 	glUniformMatrix4fv(textProjectionLoc, 1, GL_FALSE, glm::value_ptr(ortho(0.0f, 800.0f, 0.0f, 800.0f)));
+
+	glUseProgram(commandLineProgram);
+	commandColourLoc = glGetUniformLocation(commandLineProgram, "textColor");
+	commandProjectionLoc = glGetUniformLocation(commandLineProgram, "projection");
+	glUniformMatrix4fv(commandProjectionLoc, 1, GL_FALSE, glm::value_ptr(ortho(0.0f, 800.0f, 0.0f, 800.0f)));
 
 	glUseProgram(frameBufferProgram);
 	fadeLoc= glGetUniformLocation(frameBufferProgram, "fade");
@@ -877,6 +908,7 @@ int main()
 		{
 			glUseProgram(textShaderProgram);
 			glBindVertexArray(VAOTEXT);
+			displayCommandHistory();
 			RenderText(commandLineInput, 0.0, 25.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
 		}
 		glUseProgram(frameBufferProgram);
@@ -953,7 +985,7 @@ void processInput(GLFWwindow* window)
 		{
 			glfwSetWindowShouldClose(window, true);
 		}
-		else if (glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS && commandLineCooldown.done)
+		else if (!commandLineOpen && glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS && commandLineCooldown.done)
 		{
 			commandLineOpen = !commandLineOpen;
 			commandLineCooldown.resetCooldown();
@@ -1123,33 +1155,34 @@ void RenderText(std::string text, float x, float y, float scale, glm::vec3 color
 {
 	glUniform3f(textColourLoc, color.x, color.y, color.z);
 	std::string::const_iterator c;
+	int tempX=x, yShift=0;
 	for (c = text.begin(); c != text.end(); c++)
 	{
-		Character ch = Characters[*c];
+			Character ch = Characters[*c];
 
-		float xpos = x + ch.Bearing.x * scale;
-		float ypos = y - (ch.Size.y - ch.Bearing.y) * scale;
+			float xpos = x + ch.Bearing.x * scale;
+			float ypos = y+yShift - (ch.Size.y - ch.Bearing.y) * scale;
 
-		float w = ch.Size.x * scale;
-		float h = ch.Size.y * scale;
-		// update VBO for each character
-		float vertices[6][4] = {
-			{ xpos,     ypos + h,   0.0f, 0.0f },
-			{ xpos,     ypos,       0.0f, 1.0f },
-			{ xpos + w, ypos,       1.0f, 1.0f },
+			float w = ch.Size.x * scale;
+			float h = ch.Size.y * scale;
+			// update VBO for each character
+			float vertices[6][4] = {
+				{ xpos,     ypos + h,   0.0f, 0.0f },
+				{ xpos,     ypos,       0.0f, 1.0f },
+				{ xpos + w, ypos,       1.0f, 1.0f },
 
-			{ xpos,     ypos + h,   0.0f, 0.0f },
-			{ xpos + w, ypos,       1.0f, 1.0f },
-			{ xpos + w, ypos + h,   1.0f, 0.0f }
-		};
-		// render glyph texture over quad
-		glBindTexture(GL_TEXTURE_2D, ch.TextureID);
-		// update content of VBO memory
-		glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
-		// render quad
-		glDrawArrays(GL_TRIANGLES, 0, 6);
-		// now advance cursors for next glyph (note that advance is number of 1/64 pixels)
-		x += (ch.Advance >> 6) * scale; // bitshift by 6 to get value in pixels (2^6 = 64)
+				{ xpos,     ypos + h,   0.0f, 0.0f },
+				{ xpos + w, ypos,       1.0f, 1.0f },
+				{ xpos + w, ypos + h,   1.0f, 0.0f }
+			};
+			// render glyph texture over quad
+			glBindTexture(GL_TEXTURE_2D, ch.TextureID);
+			// update content of VBO memory
+			glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
+			// render quad
+			glDrawArrays(GL_TRIANGLES, 0, 6);
+			// now advance cursors for next glyph (note that advance is number of 1/64 pixels)
+			x += (ch.Advance >> 6) * scale; // bitshift by 6 to get value in pixels (2^6 = 64)
 	}
 }
 void character_callback(GLFWwindow* window, unsigned int codepoint)
@@ -1160,24 +1193,44 @@ void character_callback(GLFWwindow* window, unsigned int codepoint)
 		commandLineInput += static_cast<char>(codepoint);
 	}
 }
-void COMMAND(std::string command)
+void COMMAND(std::string commandLine)
 {
-	if (command == "/help")
+	commandHistory.push_back(commandLine);
+	std::istringstream iss(commandLine);
+	std::vector<std::string> words;
+	std::string word;
+	while (iss >> word) {
+		words.push_back(word);
+	}
+	if (words[0] == "/help")
 	{
 		std::cout << "Available Commands:" << std::endl;
 		std::cout << "help - Displays this help message." << std::endl;
 		std::cout << "exit - Exits the application." << std::endl;
 	}
-	else if (command == "/exit")
+	else if (words[0] == "/exit")
 	{
 		glfwSetWindowShouldClose(glfwGetCurrentContext(), true);
 	}
-	else if (command == "/save")
+	else if (words[0] == "/save")
 	{
+		if (words.size() > 1)
+		{
+			currentFile = words[1];
+		}
+		worldFile.open(currentFile + "_CHARA", std::ios::out | std::ios::binary);
 		save();
 	}
-	else
+	else if(words[0]=="/object")
 	{
+		try
+		{
+			room::currentRoom->addObject(object2D(stof(words[1]), stof(words[2]), stof(words[3]), stof(words[4]), stof(words[5]), words[6]));
+		}
+		catch (...)
+		{
+			commandHistory.push_back("Not enough arguments in fucntion call.");
+		}
 	}
 }
 void save()
@@ -1204,5 +1257,24 @@ void load()
 	else
 	{
 
+	}
+}
+void commandHistoryPushLine(std::string command)
+{
+	if (command == "")
+	{
+	}
+	else
+	{
+		commandHistory.push_back(command);
+	}
+}
+void displayCommandHistory()
+{
+	float yshift = 200;
+	for (int i = std::max((int)commandHistory.size() - 7, 0);i < std::min((int)commandHistory.size(),8);i++)
+	{
+		RenderText(commandHistory[i], 0.0, yshift, 0.5, glm::vec3(1.0, 1.0, 1.0));
+		yshift -= 25;
 	}
 }

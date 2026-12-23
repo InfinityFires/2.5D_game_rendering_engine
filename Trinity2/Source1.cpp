@@ -140,6 +140,7 @@ bool debugScreenVisible = false,transitionFlag=false,cameraLock=false,commandLin
 string commandLineInput = "",currentFile="NULL";
 std::fstream worldFile;
 unsigned int previousCodePoint = 0;
+int commandLineEnd=0;
 float transitionTime = 0;
 bool transition2 = false;
 std::vector<std::string> commandHistory;
@@ -460,7 +461,6 @@ public:
 	roomTriggerBox triggerBoxes[20];
 	room()
 	{
-		roomNumber = ++totalRooms;
 	}
 	room(float height, float width, float originX, float originY)
 	{
@@ -641,10 +641,10 @@ public:
 				updateCameraBounds();
 				if (viewDistance < 1)
 					viewDistance = 1;
-				else if (viewDistance > width)
-					viewDistance = width;
-				else if (viewDistance > height)
-					viewDistance = height;
+				else if (viewDistance > room::currentRoom->width)
+					viewDistance = room::currentRoom->width;
+				else if (viewDistance > room::currentRoom->height)
+					viewDistance = room::currentRoom->height;
 				glUseProgram(shaderProgram);
 				updateProjection();
 				updateView();
@@ -855,6 +855,7 @@ int main()
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 	std::string m,n,o,p,q,currentCHARACTER,cameraLockStatus,codepointStatus;
 	glBindBuffer(GL_ARRAY_BUFFER, VBOTEXT);
+	room::totalRooms = 0;
 	allRooms[0] = room(10, 10, 1, 1);
 	allRooms[1] = room(20, 20, 3, 4);
 	allRooms[0].addCharacter(character(3, 3, 2, 3, "christina", "Christina"));
@@ -1088,7 +1089,13 @@ void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 }
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 {
-	if (!cameraLock)
+	if (commandLineOpen)
+	{
+		commandLineEnd += yoffset;
+		commandLineEnd = std::max(0, commandLineEnd);
+		commandLineEnd = std::min(std::min((int)commandHistory.size() - 7, 0), commandLineEnd);
+	}
+	else if (!cameraLock)
 	{
 		viewDistance -= (float)yoffset;
 		if (viewDistance < 1)
@@ -1195,6 +1202,7 @@ void character_callback(GLFWwindow* window, unsigned int codepoint)
 }
 void COMMAND(std::string commandLine)
 {
+	commandLineEnd = 0;
 	commandHistory.push_back(commandLine);
 	std::istringstream iss(commandLine);
 	std::vector<std::string> words;
@@ -1204,9 +1212,14 @@ void COMMAND(std::string commandLine)
 	}
 	if (words[0] == "/help")
 	{
-		std::cout << "Available Commands:" << std::endl;
-		std::cout << "help - Displays this help message." << std::endl;
-		std::cout << "exit - Exits the application." << std::endl;
+		commandHistory.push_back("Available Commands:");
+		commandHistory.push_back("/help - Displays this help message.");
+		commandHistory.push_back("/exit - Exits the application.");
+		commandHistory.push_back("/object x y height width depth texturePath- creates a new object");
+		commandHistory.push_back("/room height width originX originY- creates a new room.");
+		commandHistory.push_back("/door x y height width depth texturePath roomNumber startX startY- creates a door to another room.");
+		commandHistory.push_back("/save filename- Saves the world to a file");
+		commandHistory.push_back("/load filename- Loads a world from a file");
 	}
 	else if (words[0] == "/exit")
 	{
@@ -1218,18 +1231,59 @@ void COMMAND(std::string commandLine)
 		{
 			currentFile = words[1];
 		}
-		worldFile.open(currentFile + "_CHARA", std::ios::out | std::ios::binary);
+		worldFile.open(currentFile, std::ios::out | std::ios::binary);
 		save();
+	}
+	else if (words[0] == "/load")
+	{
+		string filename = words[1];
+		worldFile.open(currentFile, std::ios::in | std::ios::binary);
+		load(filename);
 	}
 	else if(words[0]=="/object")
 	{
 		try
 		{
 			room::currentRoom->addObject(object2D(stof(words[1]), stof(words[2]), stof(words[3]), stof(words[4]), stof(words[5]), words[6]));
+			commandHistory.push_back("Successfully Added Object");
 		}
 		catch (...)
 		{
 			commandHistory.push_back("Not enough arguments in fucntion call.");
+		}
+		try
+		{
+			if (words[7] == "true")
+			{
+				room::currentRoom->addCollisionBox(collisionBox(stof(words[1]), stof(words[2]), stof(words[3]), stof(words[4])));
+				commandHistory.push_back("Successfully Added CollisionBox");
+			}
+		}
+		catch(...)
+		{
+
+		}
+	}
+	else if (words[0] == "/room")
+	{
+		try
+		{
+			if (words.size() < 4)
+			{
+				allRooms[room::totalRooms] = room(stoi(words[1]), stoi(words[2]), stoi(words[1]) / 2, stoi(words[2]) / 2);
+				room::totalRooms++;
+				commandHistory.push_back("Successfully created room with ID: " + to_string(room::totalRooms));
+			}
+			else
+			{
+				allRooms[room::totalRooms] = room(stoi(words[1]), stoi(words[2]), stoi(words[3]), stoi(words[4]));
+				room::totalRooms++;
+				commandHistory.push_back("Successfully created room with ID: " + to_string(room::totalRooms));
+			}
+		}
+		catch (...)
+		{
+			commandHistory.push_back("given arguments are not proper");
 		}
 	}
 }
@@ -1240,19 +1294,45 @@ void save()
 		worldFile.open(currentFile, std::ios::out | std::ios::binary);
 		worldFile.write((char*)allRooms, sizeof(allRooms));
 		worldFile.close();
+		commandHistory.push_back("File successfully saved");
 	}
 	else
 	{
 		
 	}
 }
-void load()
+void load(string filename)
 {
-	if (currentFile != "NULL")
+	if (filename != "NULL")
 	{
-		worldFile.open(currentFile, std::ios::in | std::ios::binary);
-		worldFile.read((char*)allRooms, sizeof(allRooms));
-		worldFile.close();
+		try
+		{
+			if (currentFile != "NULL")
+			{
+				worldFile.open(filename, std::ios::in | std::ios::binary);
+				worldFile.read((char*)allRooms, sizeof(allRooms));
+				worldFile.close();
+				currentFile = filename;
+				commandHistory.push_back("File successfully loaded");
+			}
+			else
+			{
+				currentFile = "temp1";
+				worldFile.open(currentFile, std::ios::in | std::ios::binary);
+				worldFile.read((char*)allRooms, sizeof(allRooms));
+				worldFile.close();
+				worldFile.open(filename, std::ios::in | std::ios::binary);
+				worldFile.read((char*)allRooms, sizeof(allRooms));
+				worldFile.close();
+			}
+		}
+		catch (...)
+		{
+			worldFile.open(currentFile, std::ios::in | std::ios::binary);
+			worldFile.read((char*)allRooms, sizeof(allRooms));
+			worldFile.close();
+			commandHistory.push_back("failed to load file.");
+		}
 	}
 	else
 	{
@@ -1272,7 +1352,8 @@ void commandHistoryPushLine(std::string command)
 void displayCommandHistory()
 {
 	float yshift = 200;
-	for (int i = std::max((int)commandHistory.size() - 7, 0);i < std::min((int)commandHistory.size(),8);i++)
+	int start = std::max((int)commandHistory.size() - 7 + commandLineEnd, 0);
+	for (int i = start;i < std::min(start+8,(int)commandHistory.size());i++)
 	{
 		RenderText(commandHistory[i], 0.0, yshift, 0.5, glm::vec3(1.0, 1.0, 1.0));
 		yshift -= 25;

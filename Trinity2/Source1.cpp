@@ -26,6 +26,7 @@ unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShad
 unsigned int getTexture(string texturePath);
 unsigned int worldFileEnd;
 void save();
+void load(string filename);
 void tick();
 void mouse_callback(GLFWwindow* window, double xpos, double ypos);
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
@@ -40,6 +41,7 @@ void COMMAND(std::string input);
 void transition();
 void commandHistoryPushLine(std::string command);
 void displayCommandHistory();
+void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);
 struct Character {
 	unsigned int TextureID;  // ID handle of the glyph texture
 	glm::ivec2   Size;       // Size of glyph
@@ -685,6 +687,7 @@ int main()
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 	glfwWindowHint(GLFW_SAMPLES, 4);
 	glfwSetCharCallback(window, character_callback);
+	glfwSetKeyCallback(window, key_callback);
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
 	{
 		std::cout << "Failed to initialize GLAD" << std::endl;
@@ -1242,16 +1245,12 @@ void COMMAND(std::string commandLine)
 	}
 	else if(words[0]=="/object")
 	{
-		try
+		if (words.size() == 7)
 		{
 			room::currentRoom->addObject(object2D(stof(words[1]), stof(words[2]), stof(words[3]), stof(words[4]), stof(words[5]), words[6]));
 			commandHistory.push_back("Successfully Added Object");
 		}
-		catch (...)
-		{
-			commandHistory.push_back("Not enough arguments in fucntion call.");
-		}
-		try
+		else if (words.size() == 8)
 		{
 			if (words[7] == "true")
 			{
@@ -1259,9 +1258,9 @@ void COMMAND(std::string commandLine)
 				commandHistory.push_back("Successfully Added CollisionBox");
 			}
 		}
-		catch(...)
+		else
 		{
-
+			commandHistory.push_back("Not enough arguments in fucntion call.");
 		}
 	}
 	else if (words[0] == "/room")
@@ -1357,5 +1356,15 @@ void displayCommandHistory()
 	{
 		RenderText(commandHistory[i], 0.0, yshift, 0.5, glm::vec3(1.0, 1.0, 1.0));
 		yshift -= 25;
+	}
+}
+void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
+	if (commandLineOpen)
+	{
+		if (key == GLFW_KEY_BACKSPACE && (action == GLFW_PRESS || action == GLFW_REPEAT)) {
+			if (!commandLineInput.empty()) {
+				commandLineInput.pop_back();
+			}
+		}
 	}
 }

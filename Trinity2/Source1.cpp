@@ -412,6 +412,16 @@ public:
 		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
+	void save()
+	{
+		worldFile.write((char*)&x, sizeof(float));
+		worldFile.write((char*)&y, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&height, sizeof(float));
+		worldFile.write((char*)&stride, sizeof(float));
+		const char *temp = texturePath.c_str();
+		worldFile.write((char*)temp, sizeof(*temp));
+	}
 };
 int character::totalCharacters = 0;
 int character::currentCharacterNumber = 0;
@@ -422,7 +432,6 @@ public:
 	int nextRoomNumber;
 	glm::vec2 nextPosition;
 	static roomTriggerBox* currentTriggerBox;
-	mat4 model;
 	roomTriggerBox()
 	{
 	}
@@ -434,8 +443,6 @@ public:
 		this->height = height;
 		this->nextPosition = nextPosition;
 		this->nextRoomNumber = nextRoomNumber;
-		model = translate(mat4(1.0f), glm::vec3(x, y, 2));
-		model = scale(model, vec3(width, height, 1.0f));
 		bounds[0] = x + 0.5 * width;
 		bounds[1] = x - 0.5 * width;
 		bounds[2] = y + 0.5 * height;
@@ -446,6 +453,15 @@ public:
 		currentTriggerBox = triggerBox;
 		transitionFlag = true;
 		inputCooldown.resetCooldown(-0.7);
+	}
+	void save()
+	{
+		worldFile.write((char*)&x, sizeof(float));
+		worldFile.write((char*)&y, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&height, sizeof(float));
+		worldFile.write((char*)&nextPosition, sizeof(float)*2);
+		worldFile.write((char*)&nextRoomNumber, sizeof(int));
 	}
 };
 roomTriggerBox* roomTriggerBox::currentTriggerBox = NULL;
@@ -654,6 +670,22 @@ public:
 			}
 			glUniform1f(fadeLoc, 1.0f - transitionTime * 2.0f);
 		}
+	}
+	void save()
+	{
+		worldFile.write((char*)&height, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&originX, sizeof(float));
+		worldFile.write((char*)&originY, sizeof(float));
+		int i;
+		for (i = 0;i < objectsSize;i++)
+			objects[i].save();
+		for (i = 0;i < charactersSize;i++)
+			characters[i].save();
+		for (i = 0;i < collisionBoxesSize;i++)
+			collisionBoxes[i].save();
+		for (i = 0;i < triggerBoxesSize;i++)
+			triggerBoxes[i].save();
 	}
 };
 room allRooms[100];
@@ -1230,18 +1262,47 @@ void COMMAND(std::string commandLine)
 	}
 	else if (words[0] == "/save")
 	{
-		if (words.size() > 1)
+		if (words.size() ==2)
 		{
 			currentFile = words[1];
+			save();
+			commandHistory.push_back("Successfully saved File");
 		}
-		worldFile.open(currentFile, std::ios::out | std::ios::binary);
-		save();
+		else if(currentFile!="NULL")
+		{
+			save();
+			commandHistory.push_back("Successfully saved File");
+		}
+		else
+		{
+			currentFile = "temp";
+			save();
+			commandHistory.push_back("Successfully saved File");
+		}
 	}
 	else if (words[0] == "/load")
 	{
-		string filename = words[1];
-		worldFile.open(currentFile, std::ios::in | std::ios::binary);
-		load(filename);
+		if (words.size() > 1)
+		{
+			if (currentFile != "NULL")
+			{
+				string filename = words[1];
+				load(filename);
+				commandHistory.push_back("Successfully loaded File");
+			}
+			else
+			{
+				currentFile = "temp";
+				save();
+				string filename = words[1];
+				load(filename);
+				commandHistory.push_back("Successfully loaded File");
+			}
+		}
+		else
+		{
+			commandHistory.push_back("Please specify file name.");
+		}
 	}
 	else if(words[0]=="/object")
 	{
@@ -1288,55 +1349,21 @@ void COMMAND(std::string commandLine)
 }
 void save()
 {
-	if (currentFile != "NULL")
-	{
-		worldFile.open(currentFile, std::ios::out | std::ios::binary);
-		worldFile.write((char*)allRooms, sizeof(allRooms));
-		worldFile.close();
-		commandHistory.push_back("File successfully saved");
-	}
-	else
-	{
-		
-	}
+	worldFile.open(currentFile, std::ios::out | std::ios::binary);
+	int i;
+	for (i = 0;i < 100;i++)
+		allRooms[i].save();
+	worldFile.close();
 }
 void load(string filename)
 {
-	if (filename != "NULL")
-	{
-		try
-		{
-			if (currentFile != "NULL")
-			{
-				worldFile.open(filename, std::ios::in | std::ios::binary);
-				worldFile.read((char*)allRooms, sizeof(allRooms));
-				worldFile.close();
-				currentFile = filename;
-				commandHistory.push_back("File successfully loaded");
-			}
-			else
-			{
-				currentFile = "temp1";
-				worldFile.open(currentFile, std::ios::in | std::ios::binary);
-				worldFile.read((char*)allRooms, sizeof(allRooms));
-				worldFile.close();
-				worldFile.open(filename, std::ios::in | std::ios::binary);
-				worldFile.read((char*)allRooms, sizeof(allRooms));
-				worldFile.close();
-			}
-		}
-		catch (...)
-		{
-			worldFile.open(currentFile, std::ios::in | std::ios::binary);
-			worldFile.read((char*)allRooms, sizeof(allRooms));
-			worldFile.close();
-			commandHistory.push_back("failed to load file.");
-		}
-	}
-	else
-	{
-
-	}
+	
+	worldFile.open(filename, std::ios::in | std::ios::binary);
+	int i;
+	for (i = 0;i < 100;i++)
+		allRooms[i].load();
+	worldFile.close();
+	currentFile = filename;
 }
 void commandHistoryPushLine(std::string command)
 {

@@ -242,6 +242,31 @@ public:
 		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
+	void save()
+	{
+		worldFile.write((char*)&x, sizeof(float));
+		worldFile.write((char*)&y, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&height, sizeof(float));
+		worldFile.write((char*)&depth, sizeof(float));
+		const char* temp = texturePath.c_str();
+		int x = sizeof(*temp);
+		worldFile.write((char*)&x, sizeof(int));
+		worldFile.write((char*)temp, x);
+	}
+	void load()
+	{
+		worldFile.read((char*)&x, sizeof(float));
+		worldFile.read((char*)&y, sizeof(float));
+		worldFile.read((char*)&width, sizeof(float));
+		worldFile.read((char*)&height, sizeof(float));
+		worldFile.read((char*)&depth, sizeof(float));
+		const char temp[50] = { 0 };
+		int x = 0;
+		worldFile.read((char*)x,sizeof(int));
+		worldFile.read((char*)temp, x);
+		texturePath=*temp;
+	}
 };
 class collisionBox
 {
@@ -270,6 +295,20 @@ public:
 		glBindTexture(GL_TEXTURE_2D, texture);
 		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
 		glDrawArrays(GL_TRIANGLES, 0, 6);
+	}
+	void save()
+	{
+		worldFile.write((char*)&x, sizeof(float));
+		worldFile.write((char*)&y, sizeof(float));
+		worldFile.write((char*)&width, sizeof(float));
+		worldFile.write((char*)&height, sizeof(float));
+	}
+	void load()
+	{
+		worldFile.read((char*)&x, sizeof(float));
+		worldFile.read((char*)&y, sizeof(float));
+		worldFile.read((char*)&width, sizeof(float));
+		worldFile.read((char*)&height, sizeof(float));
 	}
 };
 unsigned int collisionBox::texture = NULL;
@@ -420,7 +459,31 @@ public:
 		worldFile.write((char*)&height, sizeof(float));
 		worldFile.write((char*)&stride, sizeof(float));
 		const char *temp = texturePath.c_str();
-		worldFile.write((char*)temp, sizeof(*temp));
+		int x = sizeof(*temp);
+		worldFile.write((char*)x, sizeof(int));
+		worldFile.write((char*)temp, x);
+		const char *temp2 = characterName.c_str();
+		int y= sizeof(*temp2);
+		worldFile.write((char*)y, sizeof(int));
+		worldFile.write((char*)temp2, y);
+	}
+	void load()
+	{
+		worldFile.read((char*)&x, sizeof(float));
+		worldFile.read((char*)&y, sizeof(float));
+		worldFile.read((char*)&width, sizeof(float));
+		worldFile.read((char*)&height, sizeof(float));
+		worldFile.read((char*)&stride, sizeof(float));
+		const char temp[50] = { 0 };
+		int x=0;
+		worldFile.read((char*)x, sizeof(int));
+		worldFile.read((char*)temp, x);
+		texturePath = *temp;
+		int y=0;
+		worldFile.read((char*)y, sizeof(int));
+		const char temp2[50] = { 0 };
+		worldFile.read((char*)temp2, y);
+		characterName = *temp2;
 	}
 };
 int character::totalCharacters = 0;
@@ -463,6 +526,15 @@ public:
 		worldFile.write((char*)&nextPosition, sizeof(float)*2);
 		worldFile.write((char*)&nextRoomNumber, sizeof(int));
 	}
+	void load()
+	{
+		worldFile.read((char*)&x, sizeof(float));
+		worldFile.read((char*)&y, sizeof(float));
+		worldFile.read((char*)&width, sizeof(float));
+		worldFile.read((char*)&height, sizeof(float));
+		worldFile.read((char*)&nextPosition, sizeof(float) * 2);
+		worldFile.read((char*)&nextRoomNumber, sizeof(int));
+	}
 };
 roomTriggerBox* roomTriggerBox::currentTriggerBox = NULL;
 class room
@@ -479,6 +551,20 @@ public:
 	roomTriggerBox triggerBoxes[20];
 	room()
 	{
+		height = 0;
+		width = 0;
+		originX = 0;
+		originY = 0;
+		for (int i = 0;i < 4;i++)
+			characterBounds[i] = 0;
+		cameraBounds[1] = 0;
+		cameraBounds[0] = 0;
+		cameraBounds[2] =0;
+		roomNumber = 0;
+		objectsSize = 0;
+		charactersSize = 0;
+		collisionBoxesSize = 0;
+		triggerBoxesSize = 0;
 	}
 	room(float height, float width, float originX, float originY)
 	{
@@ -488,6 +574,7 @@ public:
 		this->originY = originY;
 		for (int i = 0;i < 4;i++)
 			characterBounds[i] = 0;
+		totalRooms++;
 		cameraBounds[1] = viewDistance / 2;
 		cameraBounds[0] = width - viewDistance / 2;
 		cameraBounds[2] = height - viewDistance / 2;
@@ -677,6 +764,10 @@ public:
 		worldFile.write((char*)&width, sizeof(float));
 		worldFile.write((char*)&originX, sizeof(float));
 		worldFile.write((char*)&originY, sizeof(float));
+		worldFile.write((char*)&objectsSize, sizeof(int));
+		worldFile.write((char*)&charactersSize, sizeof(int));
+		worldFile.write((char*)&collisionBoxesSize, sizeof(int));
+		worldFile.write((char*)&triggerBoxesSize, sizeof(int));
 		int i;
 		for (i = 0;i < objectsSize;i++)
 			objects[i].save();
@@ -686,6 +777,26 @@ public:
 			collisionBoxes[i].save();
 		for (i = 0;i < triggerBoxesSize;i++)
 			triggerBoxes[i].save();
+	}
+	void load()
+	{
+		worldFile.read((char*)&height, sizeof(float));
+		worldFile.read((char*)&width, sizeof(float));
+		worldFile.read((char*)&originX, sizeof(float));
+		worldFile.read((char*)&originY, sizeof(float));
+		worldFile.read((char*)&objectsSize, sizeof(int));
+		worldFile.read((char*)&charactersSize, sizeof(int));
+		worldFile.read((char*)&collisionBoxesSize, sizeof(int));
+		worldFile.read((char*)&triggerBoxesSize, sizeof(int));
+		int i;
+		for (i = 0;i < objectsSize;i++)
+			objects[i].load();
+		for (i = 0;i < charactersSize;i++)
+			characters[i].load();
+		for (i = 0;i < collisionBoxesSize;i++)
+			collisionBoxes[i].load();
+		for (i = 0;i < triggerBoxesSize;i++)
+			triggerBoxes[i].load();
 	}
 };
 room allRooms[100];
@@ -1350,8 +1461,9 @@ void COMMAND(std::string commandLine)
 void save()
 {
 	worldFile.open(currentFile, std::ios::out | std::ios::binary);
+	worldFile.write((char*)&room::totalRooms, sizeof(int));
 	int i;
-	for (i = 0;i < 100;i++)
+	for (i = 0;i < room::totalRooms;i++)
 		allRooms[i].save();
 	worldFile.close();
 }
@@ -1359,8 +1471,9 @@ void load(string filename)
 {
 	
 	worldFile.open(filename, std::ios::in | std::ios::binary);
+	worldFile.read((char*)&room::totalRooms, sizeof(int));
 	int i;
-	for (i = 0;i < 100;i++)
+	for (i = 0;i < room::totalRooms;i++)
 		allRooms[i].load();
 	worldFile.close();
 	currentFile = filename;

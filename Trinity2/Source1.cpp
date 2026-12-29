@@ -1,4 +1,5 @@
-﻿#include <iostream>
+﻿/*NOTE: CHANGE THE LOG OUT METHOD TO BE SIMILAR TO DELTARUNE*/
+#include <iostream>
 #define _USE_MATH_DEFINES
 #include <glad.h>
 #include <glfw3.h>
@@ -20,6 +21,7 @@
 #include <vector>
 #include <map>
 #include <sstream>
+#include <initializer_list>
 using namespace std;
 using namespace glm;
 unsigned int createShaderPrg(const char* vertexShaderS, const char* fragmentShaderS);
@@ -36,12 +38,15 @@ void processInput(GLFWwindow* window);
 void updateProjection();
 void updateView();
 void character_callback(GLFWwindow* window, unsigned int codepoint);
-void RenderText(std::string text, float x, float y, float scale, glm::vec3 color);
+void RenderText(std::string text, float x, float y, float scale, glm::vec4 color);
 void COMMAND(std::string input);
 void transition();
 void commandHistoryPushLine(std::string command);
 void displayCommandHistory();
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);
+void endCommand(string s);
+void endCommandMultiple(string s);
+void displayEcho();
 struct Character {
 	unsigned int TextureID;  // ID handle of the glyph texture
 	glm::ivec2   Size;       // Size of glyph
@@ -88,11 +93,11 @@ const char* textFragmentShaderSource =
 "in vec2 TexCoords;\n"
 "out vec4 color;\n"
 "uniform sampler2D text;\n"
-"uniform vec3 textColor;\n"
+"uniform vec4 textColor;\n"
 "void main()\n"
 "{\n"
 "vec4 sampled = vec4(1.0, 1.0, 1.0, texture(text, TexCoords).r);\n"
-"color = vec4(textColor, 1.0) * sampled;\n"
+"color = vec4(textColor) * sampled;\n"
 "}\n";
 const char* commandLineTextFragmentShaderSource =
 "#version 330 core\n"
@@ -145,7 +150,7 @@ unsigned int previousCodePoint = 0;
 int commandLineEnd=0;
 float transitionTime = 0;
 bool transition2 = false;
-std::vector<std::string> commandHistory;
+std::vector<std::string> commandHistory,echo;
 class cooldown
 {
 public:
@@ -210,6 +215,7 @@ cooldown inputCooldown(0.1);
 cooldown debugScreenCooldown(0.2);
 cooldown cameraLockCooldown(0.2);
 cooldown commandLineCooldown(0.2);
+cooldown echoCooldown(5);
 class object2D
 {
 public:
@@ -1026,10 +1032,10 @@ int main()
 		updateView();
 		room::currentRoom->renderRoom();
 		room::currentRoom->renderCollisionBoxes();
+		glUseProgram(textShaderProgram);
+		glBindVertexArray(VAOTEXT);
 		if(debugScreenVisible)
 		{
-			glUseProgram(textShaderProgram);
-			glBindVertexArray(VAOTEXT);
 			m = "Character Position: (" + std::to_string(character::currentCharacter->x) + "," + std::to_string(character::currentCharacter->y) + ")";
 			n = "Character Frame: " + std::to_string(character::currentCharacter->frame) + " Direction: " + std::to_string(character::currentCharacter->curDir) + " Walking: " + std::to_string(character::currentCharacter->isWalking);
 			o = "Camera Position: (" + std::to_string(cameraX) + "," + std::to_string(cameraY) + ")";
@@ -1042,22 +1048,22 @@ int main()
 			currentCHARACTER = "Current Character: (" + std::to_string(character::currentCharacter->characterNumber) + "," + character::currentCharacter->characterName + ")" + " " + std::to_string(character::currentCharacterNumber) + " " + "Total Characters: " + std::to_string(room::currentRoom->charactersSize);
 			cameraLockStatus = "Camera Lock: " + std::to_string(cameraLock);
 			codepointStatus = "Codepoint: " + std::to_string(previousCodePoint);
-			RenderText(m, 0.0, 775.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(n, 0.0, 750.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(o, 0.0, 725.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(p, 0.0, 700.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(q, 0.0, 675.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(currentCHARACTER, 0.0, 650.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(cameraLockStatus, 0.0, 625.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
-			RenderText(codepointStatus, 0.0, 600.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(m, 0.0, 775.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(n, 0.0, 750.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(o, 0.0, 725.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(p, 0.0, 700.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(q, 0.0, 675.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(currentCHARACTER, 0.0, 650.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(cameraLockStatus, 0.0, 625.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(codepointStatus, 0.0, 600.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
 		}
 		if (commandLineOpen)
 		{
-			glUseProgram(textShaderProgram);
-			glBindVertexArray(VAOTEXT);
 			displayCommandHistory();
-			RenderText(commandLineInput, 0.0, 25.0, 0.5, glm::vec3(1.0, 1.0, 1.0));
+			RenderText(commandLineInput, 0.0, 25.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
 		}
+		else if(!echoCooldown.done)
+			displayEcho();
 		glUseProgram(frameBufferProgram);
 		glBindVertexArray(frameBufferVAO);
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1304,9 +1310,9 @@ void tick()
 	if (character::currentCharacter->isWalking)
 		character::currentCharacter->timeWalking += deltaTime;
 }
-void RenderText(std::string text, float x, float y, float scale, glm::vec3 color)
+void RenderText(std::string text, float x, float y, float scale, glm::vec4 color)
 {
-	glUniform3f(textColourLoc, color.x, color.y, color.z);
+	glUniform4f(textColourLoc, color.r, color.g, color.b,color.a);
 	std::string::const_iterator c;
 	int tempX=x, yShift=0;
 	for (c = text.begin(); c != text.end(); c++)
@@ -1346,10 +1352,22 @@ void character_callback(GLFWwindow* window, unsigned int codepoint)
 		commandLineInput += static_cast<char>(codepoint);
 	}
 }
+void endCommand(string s)
+{
+	commandHistory.push_back(s);
+	echo.clear();
+	echo.push_back(s);
+	echoCooldown.resetCooldown();
+}
+void endCommandMultiple(string s)
+{
+	commandHistory.push_back(s);
+	echo.push_back(s);
+}
 void COMMAND(std::string commandLine)
 {
 	commandLineEnd = 0;
-	commandHistory.push_back(commandLine);
+	endCommand(commandLine);
 	std::istringstream iss(commandLine);
 	std::vector<std::string> words;
 	std::string word;
@@ -1358,14 +1376,16 @@ void COMMAND(std::string commandLine)
 	}
 	if (words[0] == "/help")
 	{
-		commandHistory.push_back("Available Commands:");
-		commandHistory.push_back("/help - Displays this help message.");
-		commandHistory.push_back("/exit - Exits the application.");
-		commandHistory.push_back("/object x y height width depth texturePath- creates a new object");
-		commandHistory.push_back("/room height width originX originY- creates a new room.");
-		commandHistory.push_back("/door x y height width depth texturePath roomNumber startX startY- creates a door to another room.");
-		commandHistory.push_back("/save filename- Saves the world to a file");
-		commandHistory.push_back("/load filename- Loads a world from a file");
+		echo.clear();
+		endCommandMultiple("Available Commands:");
+		endCommandMultiple("/help - Displays this help message.");
+		endCommandMultiple("/exit - Exits the application.");
+		endCommandMultiple("/object x y height width depth texturePath- creates a new object");
+		endCommandMultiple("/room height width originX originY- creates a new room.");
+		endCommandMultiple("/door x y height width depth texturePath roomNumber startX startY- creates a door to another room.");
+		endCommandMultiple("/save filename- Saves the world to a file");
+		endCommandMultiple("/load filename- Loads a world from a file");
+		echoCooldown.resetCooldown();
 	}
 	else if (words[0] == "/exit")
 	{
@@ -1377,18 +1397,18 @@ void COMMAND(std::string commandLine)
 		{
 			currentFile = words[1];
 			save();
-			commandHistory.push_back("Successfully saved File");
+			endCommand("Successfully saved File");
 		}
 		else if(currentFile!="NULL")
 		{
 			save();
-			commandHistory.push_back("Successfully saved File");
+			endCommand("Successfully saved File");
 		}
 		else
 		{
 			currentFile = "temp";
 			save();
-			commandHistory.push_back("Successfully saved File");
+			endCommand("Successfully saved File");
 		}
 	}
 	else if (words[0] == "/load")
@@ -1399,7 +1419,7 @@ void COMMAND(std::string commandLine)
 			{
 				string filename = words[1];
 				load(filename);
-				commandHistory.push_back("Successfully loaded File");
+				endCommand("Successfully loaded File");
 			}
 			else
 			{
@@ -1407,12 +1427,12 @@ void COMMAND(std::string commandLine)
 				save();
 				string filename = words[1];
 				load(filename);
-				commandHistory.push_back("Successfully loaded File");
+				endCommand("Successfully loaded File");
 			}
 		}
 		else
 		{
-			commandHistory.push_back("Please specify file name.");
+			endCommand("Please specify file name.");
 		}
 	}
 	else if(words[0]=="/object")
@@ -1420,19 +1440,19 @@ void COMMAND(std::string commandLine)
 		if (words.size() == 7)
 		{
 			room::currentRoom->addObject(object2D(stof(words[1]), stof(words[2]), stof(words[3]), stof(words[4]), stof(words[5]), words[6]));
-			commandHistory.push_back("Successfully Added Object");
+			endCommand("Successfully Added Object");
 		}
 		else if (words.size() == 8)
 		{
 			if (words[7] == "true")
 			{
 				room::currentRoom->addCollisionBox(collisionBox(stof(words[1]), stof(words[2]), stof(words[3]), stof(words[4])));
-				commandHistory.push_back("Successfully Added CollisionBox");
+				endCommand("Successfully Added CollisionBox");
 			}
 		}
 		else
 		{
-			commandHistory.push_back("Not enough arguments in fucntion call.");
+			endCommand("Not enough arguments in fucntion call.");
 		}
 	}
 	else if (words[0] == "/room")
@@ -1443,18 +1463,18 @@ void COMMAND(std::string commandLine)
 			{
 				allRooms[room::totalRooms] = room(stoi(words[1]), stoi(words[2]), stoi(words[1]) / 2, stoi(words[2]) / 2);
 				room::totalRooms++;
-				commandHistory.push_back("Successfully created room with ID: " + to_string(room::totalRooms));
+				endCommand("Successfully created room with ID: " + to_string(room::totalRooms));
 			}
 			else
 			{
 				allRooms[room::totalRooms] = room(stoi(words[1]), stoi(words[2]), stoi(words[3]), stoi(words[4]));
 				room::totalRooms++;
-				commandHistory.push_back("Successfully created room with ID: " + to_string(room::totalRooms));
+				endCommand("Successfully created room with ID: " + to_string(room::totalRooms));
 			}
 		}
 		catch (...)
 		{
-			commandHistory.push_back("given arguments are not proper");
+			endCommand("given arguments are not proper");
 		}
 	}
 }
@@ -1485,7 +1505,7 @@ void commandHistoryPushLine(std::string command)
 	}
 	else
 	{
-		commandHistory.push_back(command);
+		endCommand(command);
 	}
 }
 void displayCommandHistory()
@@ -1494,7 +1514,16 @@ void displayCommandHistory()
 	int start = std::max((int)commandHistory.size() - 7 + commandLineEnd, 0);
 	for (int i = start;i < std::min(start+8,(int)commandHistory.size());i++)
 	{
-		RenderText(commandHistory[i], 0.0, yshift, 0.5, glm::vec3(1.0, 1.0, 1.0));
+		RenderText(commandHistory[i], 0.0, yshift, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+		yshift -= 25;
+	}
+}
+void displayEcho()
+{
+	float yshift = echo.size() * 25;
+	for (int i = 0;i <echo.size();i++)
+	{
+		RenderText(echo[i], 0.0, yshift, 0.5, glm::vec4(1.0, 1.0, 1.0, std::min(5 - echoCooldown.current, 1.0)));
 		yshift -= 25;
 	}
 }

@@ -148,7 +148,7 @@ string commandLineInput = "",currentFile="NULL";
 std::fstream worldFile;
 unsigned int previousCodePoint = 0;
 int commandLineEnd=0;
-float transitionTime = 0;
+float transitionTime = 0, exitTime = 0;;
 bool transition2 = false;
 std::vector<std::string> commandHistory,echo;
 class cooldown
@@ -959,7 +959,7 @@ int main()
 	}
 
 	FT_Face face;
-	if (FT_New_Face(ft, "C:/Windows/Fonts/arial.ttf", 0, &face))
+	if (FT_New_Face(ft, "8bitoperator_jve.ttf", 0, &face))
 	{
 		std::cout << "ERROR::FREETYPE: Failed to load font" << std::endl;
 		return -1;
@@ -1048,14 +1048,14 @@ int main()
 			currentCHARACTER = "Current Character: (" + std::to_string(character::currentCharacter->characterNumber) + "," + character::currentCharacter->characterName + ")" + " " + std::to_string(character::currentCharacterNumber) + " " + "Total Characters: " + std::to_string(room::currentRoom->charactersSize);
 			cameraLockStatus = "Camera Lock: " + std::to_string(cameraLock);
 			codepointStatus = "Codepoint: " + std::to_string(previousCodePoint);
-			RenderText(m, 0.0, 775.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
-			RenderText(n, 0.0, 750.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
-			RenderText(o, 0.0, 725.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
-			RenderText(p, 0.0, 700.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
-			RenderText(q, 0.0, 675.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
-			RenderText(currentCHARACTER, 0.0, 650.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
-			RenderText(cameraLockStatus, 0.0, 625.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
-			RenderText(codepointStatus, 0.0, 600.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(m, 0.0, 750.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(n, 0.0, 725.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(o, 0.0, 700.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(p, 0.0, 675.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(q, 0.0, 650.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(currentCHARACTER, 0.0, 625.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(cameraLockStatus, 0.0, 600.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
+			RenderText(codepointStatus, 0.0, 575.0, 0.5, glm::vec4(1.0, 1.0, 1.0,1.0));
 		}
 		if (commandLineOpen)
 		{
@@ -1064,6 +1064,7 @@ int main()
 		}
 		else if(!echoCooldown.done)
 			displayEcho();
+		RenderText("EXIT", 0.0, 775.0, 0.5, glm::vec4(1.0, 1.0, 1.0, exitTime));
 		glUseProgram(frameBufferProgram);
 		glBindVertexArray(frameBufferVAO);
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1132,16 +1133,24 @@ void updateProjection()
 }
 void processInput(GLFWwindow* window)
 {
+	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS){
+		exitTime += deltaTime;
+		if (exitTime >= 1)
+		{
+			exitTime = 1;
+			glfwSetWindowShouldClose(window, true);
+			cout << "meow";
+		}
+	}
+	else if(exitTime)
+	{
+		exitTime = 0;
+	}
 	if (inputCooldown.done)
 	{
-		if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-		{
-			glfwSetWindowShouldClose(window, true);
-		}
-		else if (!commandLineOpen && glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS && commandLineCooldown.done)
+		if (!commandLineOpen && glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS && !commandLineOpen)
 		{
 			commandLineOpen = !commandLineOpen;
-			commandLineCooldown.resetCooldown();
 		}
 		if (commandLineOpen)
 		{
@@ -1149,6 +1158,11 @@ void processInput(GLFWwindow* window)
 			{
 				commandLineOpen = false;
 				COMMAND(commandLineInput);
+				commandLineInput = "";
+			}
+			else if(glfwGetKey(window, GLFW_KEY_ESCAPE)==GLFW_PRESS)
+			{
+				commandLineOpen = false;
 				commandLineInput = "";
 			}
 		}

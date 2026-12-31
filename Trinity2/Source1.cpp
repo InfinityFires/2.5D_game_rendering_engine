@@ -138,8 +138,26 @@ const char* fragmentShaderSource = "#version 330 core\n"
 "{\n"
 "	FragColor=texture(texture1, TexCoords);\n"
 "}\0";
-unsigned int commandProjectionLoc,commandColourLoc,commandLineProgram,fadeLoc,frameBufferProgram,shaderProgram,viewLoc,modelLoc,projectionLoc,textureLoc,textColourLoc,textProjectionLoc,textShaderProgram;
-float characterSpeed=1,scr_width = 800, scr_height = 800, cameraX = 0, cameraY = 0, viewDistance = 5, currentFrame = 0, lastFrame = 0, deltaTime = 0;
+unsigned int VBOTEXT,VAOTEXT,frameBufferVAO,frameBufferVBO,VAO,VBO,commandProjectionLoc,commandColourLoc,commandLineProgram,fadeLoc,frameBufferProgram,shaderProgram,viewLoc,modelLoc,projectionLoc,textureLoc,textColourLoc,textProjectionLoc,textShaderProgram;
+float vertices[] =
+{
+	-0.5f,-0.5f,0.0f, 0.0f,
+	-0.5f,0.5f,0.0f, 1.0f,
+	0.5f,0.5f, 1.0f, 1.0f,
+	0.5f,0.5f,1.0f, 1.0f,
+	0.5f,-0.5f,1.0f, 0.0f,
+	-0.5f,-0.5f,0.0f, 0.0f,
+},
+vertices2[] =
+{
+	-1.0f,-1.0f,0.0f, 0.0f,
+	-1.0f,1.0f,0.0f, 1.0f,
+	1.0f,1.0f, 1.0f, 1.0f,
+	1.0f,1.0f,1.0f, 1.0f,
+	1.0f,-1.0f,1.0f, 0.0f,
+	-1.0f,-1.0f,0.0f, 0.0f,
+}
+,characterSpeed=1,scr_width = 800, scr_height = 800, cameraX = 0, cameraY = 0, viewDistance = 5, currentFrame = 0, lastFrame = 0, deltaTime = 0;
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
@@ -255,8 +273,8 @@ public:
 		worldFile.write((char*)&width, sizeof(float));
 		worldFile.write((char*)&height, sizeof(float));
 		worldFile.write((char*)&depth, sizeof(float));
-		const char* temp = texturePath.c_str();
-		int x = sizeof(*temp);
+		const char* temp = texturePath.data();
+		int x = texturePath.length();
 		worldFile.write((char*)&x, sizeof(int));
 		worldFile.write((char*)temp, x);
 	}
@@ -269,7 +287,7 @@ public:
 		worldFile.read((char*)&depth, sizeof(float));
 		const char temp[50] = { 0 };
 		int x = 0;
-		worldFile.read((char*)x,sizeof(int));
+		worldFile.read((char*)&x,sizeof(int));
 		worldFile.read((char*)temp, x);
 		texturePath=*temp;
 	}
@@ -464,13 +482,13 @@ public:
 		worldFile.write((char*)&width, sizeof(float));
 		worldFile.write((char*)&height, sizeof(float));
 		worldFile.write((char*)&stride, sizeof(float));
-		const char *temp = texturePath.c_str();
-		int x = sizeof(*temp);
-		worldFile.write((char*)x, sizeof(int));
+		const char* temp = texturePath.data();
+		int x = texturePath.length();
+		worldFile.write((char*)&x, sizeof(int));
 		worldFile.write((char*)temp, x);
-		const char *temp2 = characterName.c_str();
-		int y= sizeof(*temp2);
-		worldFile.write((char*)y, sizeof(int));
+		const char* temp2 = texturePath.data();
+		int y = texturePath.length();
+		worldFile.write((char*)&y, sizeof(int));
 		worldFile.write((char*)temp2, y);
 	}
 	void load()
@@ -482,11 +500,11 @@ public:
 		worldFile.read((char*)&stride, sizeof(float));
 		const char temp[50] = { 0 };
 		int x=0;
-		worldFile.read((char*)x, sizeof(int));
+		worldFile.read((char*)&x, sizeof(int));
 		worldFile.read((char*)temp, x);
 		texturePath = *temp;
 		int y=0;
-		worldFile.read((char*)y, sizeof(int));
+		worldFile.read((char*)&y, sizeof(int));
 		const char temp2[50] = { 0 };
 		worldFile.read((char*)temp2, y);
 		characterName = *temp2;
@@ -847,26 +865,7 @@ int main()
 	frameBufferProgram = createShaderPrg(frameBufferVertexShaderSource, frameBufferFragmentShaderSource);
 	commandLineProgram = createShaderPrg(textVertexShaderSource, commandLineTextFragmentShaderSource);
 	glUseProgram(shaderProgram);
-	float vertices[] =
-	{
-		-0.5f,-0.5f,0.0f, 0.0f,
-		-0.5f,0.5f,0.0f, 1.0f,
-		0.5f,0.5f, 1.0f, 1.0f, 
-		0.5f,0.5f,1.0f, 1.0f, 
-		0.5f,-0.5f,1.0f, 0.0f,
-		-0.5f,-0.5f,0.0f, 0.0f,
-	};
-	float vertices2[] =
-	{
-		-1.0f,-1.0f,0.0f, 0.0f,
-		-1.0f,1.0f,0.0f, 1.0f,
-		1.0f,1.0f, 1.0f, 1.0f,
-		1.0f,1.0f,1.0f, 1.0f,
-		1.0f,-1.0f,1.0f, 0.0f,
-		-1.0f,-1.0f,0.0f, 0.0f,
-	};
-
-	unsigned int VBO, VAO;
+	
 	glGenVertexArrays(1, &VAO);
 	glGenBuffers(1, &VBO);
 	glBindVertexArray(VAO);
@@ -878,7 +877,6 @@ int main()
 	glEnableVertexAttribArray(1);
 	glActiveTexture(GL_TEXTURE0);
 
-	unsigned int VAOTEXT, VBOTEXT;
 	glGenVertexArrays(1, &VAOTEXT);
 	glGenBuffers(1, &VBOTEXT);
 	glBindVertexArray(VAOTEXT);
@@ -887,12 +885,11 @@ int main()
 	glEnableVertexAttribArray(0);
 	glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(float), 0);
 
-	unsigned int frameBufferVAO, frameBufferVBO;
 	glGenVertexArrays(1, &frameBufferVAO);
 	glGenBuffers(1, &frameBufferVBO);
 	glBindVertexArray(frameBufferVAO);
 	glBindBuffer(GL_ARRAY_BUFFER, frameBufferVBO);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices2), vertices2, GL_STATIC_DRAW);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices2), vertices2, GL_DYNAMIC_DRAW);
 	glEnableVertexAttribArray(0);
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), 0);
 	glEnableVertexAttribArray(1);
@@ -912,6 +909,7 @@ int main()
 	glUseProgram(frameBufferProgram);
 	fadeLoc= glGetUniformLocation(frameBufferProgram, "fade");
 	glUniform1f(fadeLoc, 1.0f);
+	glUniform1i(glGetUniformLocation(frameBufferProgram, "frameBufferTexture"), 0);
 
 	glUseProgram(shaderProgram);
 	viewLoc = glGetUniformLocation(shaderProgram, "view");
@@ -1026,6 +1024,7 @@ int main()
 		deltaTime = currentFrame - lastFrame;
 		lastFrame = currentFrame;
 		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+		glViewport(0, 0, 800, 800);
 		glClearColor(0.5f, 0.5f, 0.5f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		glEnable(GL_DEPTH_TEST);
@@ -1034,6 +1033,7 @@ int main()
 		room::currentRoom->renderCollisionBoxes();
 		glUseProgram(textShaderProgram);
 		glBindVertexArray(VAOTEXT);
+		glBindBuffer(GL_ARRAY_BUFFER,VBOTEXT);
 		if(debugScreenVisible)
 		{
 			m = "Character Position: (" + std::to_string(character::currentCharacter->x) + "," + std::to_string(character::currentCharacter->y) + ")";
@@ -1064,13 +1064,15 @@ int main()
 		}
 		else if(!echoCooldown.done)
 			displayEcho();
-		RenderText("EXIT", 0.0, 775.0, 0.5, glm::vec4(1.0, 1.0, 1.0, exitTime));
+		RenderText("ESC", 0.0, 775.0, 0.5, glm::vec4(1.0, 1.0, 1.0, exitTime));
 		glUseProgram(frameBufferProgram);
 		glBindVertexArray(frameBufferVAO);
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+		glViewport(0, 0, scr_width, scr_height);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT);
 		glDisable(GL_DEPTH_TEST);
+		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, textureColorbuffer);
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 		if (transitionFlag)
@@ -1247,8 +1249,28 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height)
 {
 	scr_width = static_cast<float>(width);
 	scr_height = static_cast<float>(height);
-	glViewport(0, 0, width, height);
-	updateProjection();
+	if (width <= 0 || height <= 0)
+		return;
+	glBindVertexArray(frameBufferVAO);
+	glBindBuffer(GL_ARRAY_BUFFER, frameBufferVBO);
+	float factor1 = (float)height / ((float)width), factor2 = std::min(1 / factor1, 1.0f);
+	factor1 = std::min(factor1, 1.0f);
+	cout << factor1 << " " << factor2 << endl;
+	vertices2[0] = -factor1;
+	vertices2[4] = -factor1;
+	vertices2[8] = factor1;
+	vertices2[12] = factor1;
+	vertices2[16] = factor1;
+	vertices2[20] = -factor1;
+	vertices2[1] = -factor2;
+	vertices2[5] = factor2;
+	vertices2[9] = factor2;
+	vertices2[13] = factor2;
+	vertices2[17] = -factor2;
+	vertices2[21] = -factor2;
+	glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices2), vertices2);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glBindVertexArray(VAO);
 }
 void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 {

@@ -47,6 +47,7 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
 void endCommand(string s);
 void endCommandMultiple(string s);
 void displayEcho();
+void reloadTextures();
 struct Character {
 	unsigned int TextureID;  // ID handle of the glyph texture
 	glm::ivec2   Size;       // Size of glyph
@@ -54,6 +55,8 @@ struct Character {
 	unsigned int Advance;    // Offset to advance to next glyph
 };
 std::map<char, Character> Characters;
+std::unordered_map<string, unsigned int> textures;
+std::vector<std::string> texturePaths;
 const char* frameBufferVertexShaderSource = "#version 330 core\n"
 "layout(location = 0) in vec2 aPos;\n"
 "layout(location = 1) in vec2 aTexCoords;\n"
@@ -161,12 +164,12 @@ vertices2[] =
 GLenum const fmtSpecular[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 const GLenum internalFormats[] = { GL_R8, GL_RG8, GL_SRGB8, GL_SRGB8_ALPHA8 };
 mat4 projection,view;
-bool debugScreenVisible = false,transitionFlag=false,cameraLock=false,commandLineOpen=false;
-string commandLineInput = "",currentFile="NULL";
+bool debugScreenVisible = false,transitionFlag=false,cameraLock=false,commandLineOpen=false,movementLock=false;
+string commandLineInput = "",currentFile="NULL",currentTexture="NULL";
 std::fstream worldFile;
 unsigned int previousCodePoint = 0;
-int commandLineEnd=0;
-float transitionTime = 0, exitTime = 0;;
+int commandLineEnd=0, objectAddMode = 0;
+float transitionTime = 0, exitTime = 0;
 bool transition2 = false;
 std::vector<std::string> commandHistory,echo;
 class cooldown
@@ -211,7 +214,7 @@ public:
 		}
 		done = false;
 	}
-	void resetCooldown(int x)
+	void resetCooldown(float x)
 	{
 		current = x;
 		for (int i = 0; i < doneCooldowns.size(); i++)
@@ -1065,6 +1068,23 @@ int main()
 		else if(!echoCooldown.done)
 			displayEcho();
 		RenderText("ESC", 0.0, 775.0, 0.5, glm::vec4(1.0, 1.0, 1.0, exitTime));
+		switch (objectAddMode)
+		{
+		case 1:
+			RenderText("Set Size", 0.0, 50.0, 1, glm::vec4(1.0, 1.0, 1.0, 1.0));
+			break;
+		case 2:
+			RenderText("Set Position", 0.0, 50.0, 1, glm::vec4(1.0, 1.0, 1.0, 1.0));
+			break;
+		case 3:
+			RenderText("Set Texture", 0.0, 50.0, 1, glm::vec4(1.0, 1.0, 1.0, 1.0));
+			//RenderText currentTexture
+			break;
+		case 4:
+			RenderText("Set Collision", 0.0, 50.0, 1, glm::vec4(1.0, 1.0, 1.0, 1.0));
+			break;
+		}
+								
 		glUseProgram(frameBufferProgram);
 		glBindVertexArray(frameBufferVAO);
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1175,6 +1195,12 @@ void processInput(GLFWwindow* window)
 				room::currentRoom->changeCharacter();
 				characterSwapCooldown.resetCooldown();
 				inputCooldown.resetCooldown();
+				endCommand("Switched to character: " + std::to_string(character::currentCharacter->characterNumber) + " " + character::currentCharacter->characterName);
+			}
+			else if(glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS && glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+			{
+				movementLock = true;
+				objectAddMode = true;
 			}
 			else if (glfwGetKey(window, GLFW_KEY_F3) == GLFW_PRESS && debugScreenCooldown.done)
 			{
@@ -1185,8 +1211,12 @@ void processInput(GLFWwindow* window)
 			{
 				cameraLock = !cameraLock;
 				cameraLockCooldown.resetCooldown();
+				if (cameraLock)
+					endCommand("Camera Locked");
+				else
+					endCommand("Camera Unlocked");
 			}
-			else
+			else if(!movementLock)
 			{
 				if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS)
 					characterSpeed = 2;
@@ -1300,6 +1330,13 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
 }
 unsigned int getTexture(string texturePath)
 {
+	try
+	{
+		return textures.at(texturePath);
+	}
+	catch (const std::out_of_range& e)
+	{
+	}
 	unsigned int textureLoc;
 	glGenTextures(1, &textureLoc);
 	glBindTexture(GL_TEXTURE_2D, textureLoc);
@@ -1327,6 +1364,7 @@ unsigned int getTexture(string texturePath)
 	{
 		std::cout << "Failed to load texture at location:" << texturePath << std::endl;
 	}
+	textures[texturePath] = textureLoc;
 	return textureLoc;
 }
 void updateView()
@@ -1533,6 +1571,7 @@ void load(string filename)
 		allRooms[i].load();
 	worldFile.close();
 	currentFile = filename;
+	reloadTextures();
 }
 void commandHistoryPushLine(std::string command)
 {
@@ -1572,4 +1611,16 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
 			}
 		}
 	}
+}
+void reloadTextures()
+{
+	collisionBox::texture = getTexture("collisionBox.png");
+	for (int i = 0; i < room::totalRooms; i++)
+	{
+		for (int j = 0; j < allRooms[i].objectsSize; j++)
+		{
+			allRooms[i].objects[j].texture = getTexture(allRooms[i].objects[j].texturePath);
+		}
+	}
+	endCommand("Reloaded Textures");
 }

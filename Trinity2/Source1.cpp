@@ -295,6 +295,7 @@ public:
 		texturePath=*temp;
 	}
 };
+object2D selectionOutline(0, 0, 1, 1, 1, "selectionBox.png"), selectionObject(0, 0, 1, 1, 1, "infinityFires.png");
 class collisionBox
 {
 public:
@@ -1034,6 +1035,24 @@ int main()
 		updateView();
 		room::currentRoom->renderRoom();
 		room::currentRoom->renderCollisionBoxes();
+		switch (objectAddMode)
+		{
+		case 1:
+			selectionOutline.renderObject();
+			break;
+		case 2:
+			selectionOutline.renderObject();
+			break;
+		case 3:
+			selectionObject.renderObject();
+			selectionOutline.renderObject();
+			break;
+		case 4:
+			selectionObject.renderObject();
+			selectionOutline.renderObject();
+			break;
+		default:
+		}
 		glUseProgram(textShaderProgram);
 		glBindVertexArray(VAOTEXT);
 		glBindBuffer(GL_ARRAY_BUFFER,VBOTEXT);
@@ -1083,8 +1102,8 @@ int main()
 		case 4:
 			RenderText("Set Collision", 0.0, 50.0, 1, glm::vec4(1.0, 1.0, 1.0, 1.0));
 			break;
+		default:
 		}
-								
 		glUseProgram(frameBufferProgram);
 		glBindVertexArray(frameBufferVAO);
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1155,6 +1174,84 @@ void updateProjection()
 }
 void processInput(GLFWwindow* window)
 {
+	if (objectAddMode)
+	{
+		switch (objectAddMode)
+		{
+		case 1:
+			if (inputCooldown.done)
+			{
+				if (glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS)
+				{
+					objectAddMode = 2;
+					inputCooldown.resetCooldown(0.3);
+				}
+				else if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+				{
+					objectAddMode = 0;
+					inputCooldown.resetCooldown(0.3);
+				}
+				if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
+				{
+					selectionOutline.height += 1;
+					inputCooldown.resetCooldown(0.3);
+				}
+				if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
+				{
+					selectionOutline.height -= 1;
+					inputCooldown.resetCooldown(0.3);
+				}
+				if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
+				{
+					selectionOutline.width += 1;
+					inputCooldown.resetCooldown(0.3);
+				}
+				if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
+				{
+					selectionOutline.width -= 1;
+					inputCooldown.resetCooldown(0.3);
+				}
+			}
+			break;
+		case 2:
+			if (inputCooldown.done)
+			{
+				if (glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS)
+				{
+					objectAddMode = 2;
+					inputCooldown.resetCooldown(0.3);
+				}
+				else if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+				{
+					objectAddMode = 0;
+					inputCooldown.resetCooldown(0.3);
+				}
+				if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
+				{
+					selectionOutline.y += 1;
+					inputCooldown.resetCooldown(0.3);
+				}
+				if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
+				{
+					selectionOutline.y -= 1;
+					inputCooldown.resetCooldown(0.3);
+				}
+				if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
+				{
+					selectionOutline.x += 1;
+					inputCooldown.resetCooldown(0.3);
+				}
+				if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
+				{
+					selectionOutline.x -= 1;
+					inputCooldown.resetCooldown(0.3);
+				}
+			}
+			break;
+		default:
+			break;
+		}
+	}
 	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS){
 		exitTime += deltaTime;
 		if (exitTime >= 1)
